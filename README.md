@@ -75,7 +75,7 @@ up to 500 players and 60-player, 59-round events.
 
 MIT. See [LICENSE](LICENSE). Free to use, copy and share.
 
-Written by Mohamad Azlan Omar.
+Written by Mohamad Azlan bin Omar.
 
 PairMaster is an independent program. It is not affiliated with or endorsed by the authors of
 AuPair or TSH; those names belong to their respective owners.
