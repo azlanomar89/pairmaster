@@ -50,6 +50,10 @@ up to 500 players and 60-player, 59-round events.
 
 ## Versions
 
+- **1.4**: Gibson alert: before each draw PairMaster tells you if anyone has clinched (even with Gibsonization set
+  to Off), who they would play, and lets you choose to Gibsonize them that round or draw normally.
+- **1.3.3**: a long mistyped rating (such as 1650.5 or 16500) is now caught instead of being cut to 4 digits, and
+  adding a player with a mistyped rating asks you to fix it instead of adding them as unrated.
 - **1.3.2**: a mistyped rating (for example 1650.5) now keeps the player's previous rating instead of clearing it.
 - **1.3.1**: the projector view shows the playoff final: the score while it is played, then the result and who wins
   the title, under the title on every page.
@@ -75,7 +79,7 @@ up to 500 players and 60-player, 59-round events.
 
 MIT. See [LICENSE](LICENSE). Free to use, copy and share.
 
-Written by Mohamad Azlan bin Omar.
+Written by Mohamad Azlan Omar.
 
 PairMaster is an independent program. It is not affiliated with or endorsed by the authors of
 AuPair or TSH; those names belong to their respective owners.

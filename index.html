@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-PyUq5VvdMppO9P5A8tS21AwH2jsGeP6WkPHFQI/38Ec='; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-vwK48kLo0cUUUaaKdbPF2uBda1rXjUUoiQJIimYRagU='; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
 <title>PairMaster</title>
 <style>
 :root {
@@ -84,6 +84,8 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 .preview h2 { font-size: 15px; margin: 0 0 10px; font-weight: normal; }
 .preview table { width: auto; }
 .preview td, .preview th { background: none !important; color: #000; border-bottom: 1px solid #ddd; }
+.gib-alert { border: 2px solid var(--warn); background: var(--warn-soft); border-radius: 8px; padding: 8px 12px; margin: 8px 0; }
+.gib-alert p { margin: 6px 0; }
 details.gib { border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; margin: 8px 0; }
 details.gib summary { cursor: pointer; }
 details.gib .row label { color: var(--ink); font-size: 14px; }
@@ -127,7 +129,7 @@ body.board .board-playoff { margin: 0 0 18px; font-size: 30px; font-weight: 700;
 </head>
 <body>
 <header class="topbar no-print">
-  <div class="brand">PairMaster <span class="version">1.3.2</span></div>
+  <div class="brand">PairMaster <span class="version">1.4</span></div>
   <div class="event" id="event-label"></div>
   <div class="spacer"></div>
   <span class="saved" id="saved-label"></span>
@@ -1198,6 +1200,41 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
     }
     return res;
   };
+
+  // Gibson alert (1.4): has anyone clinched before this round is drawn? Uses the division's own settings.
+  // With Gibsonization set to Off it still checks for a player who has clinched 1st, so the director can
+  // choose to Gibsonize them this round (the division setting is not changed). Needs the total rounds.
+  // Returns null, or { off, needPrizes, cfg (the settings to draw with if the director follows it), plan }.
+  PM.gibsonAlert = function (t, sec, round, standRound, freshStart) {
+    if (!(sec.totalRounds > 0)) return null;
+    var off = !sec.gibsonMode || sec.gibsonMode === 'off';
+    var cfg = { totalRounds: sec.totalRounds, prizes: sec.prizes || 1, mode: off ? 'first' : sec.gibsonMode,
+      missingMayReturn: sec.gibsonMissingReturn === true };
+    var plan = PM.gibsonPlan(t, sec, round, cfg, standRound, freshStart);
+    if (!plan.gibsons.length) return null;
+    return { off: off, needPrizes: off && !(sec.prizes > 0), cfg: cfg, plan: plan, standRound: standRound };
+  };
+
+  // One plain sentence per clinched player, e.g. "Aina has clinched 1st place (11 wins; nobody below can reach
+  // 11 with 1 game left) and would play Rajan, the highest-ranked player out of the prizes."
+  PM.gibsonAlertLines = function (t, sec, alert, name) {
+    if (!alert) return [];
+    var rows = PM.standings(t, sec, alert.standRound), R = alert.plan.remaining;
+    var w = function (x) { return String(x).replace('.5', '½'); };
+    var ord = function (n) { var s = ['th', 'st', 'nd', 'rd'], v = n % 100; return n + (s[(v - 20) % 10] || s[v] || s[0]); };
+    var gibs = {}; alert.plan.gibsons.forEach(function (g) { gibs[g.idx] = true; });
+    return alert.plan.gibsons.map(function (g) {
+      var row = rows.filter(function (x) { return x.idx === g.idx; })[0];
+      var what = alert.needPrizes ? 'their opponent depends on how many prizes there are'
+        : g.selected === false ? 'is unticked, so would be drawn normally'
+        : g.bye ? 'would take the bye (odd number of players)'
+        : g.opp === null ? 'nobody is free out of the prizes, so they would be drawn normally'
+        : gibs[g.opp] ? 'would play ' + name(g.opp) + ' (also clinched: too few players are out of the prizes)'
+        : 'would play ' + name(g.opp) + ', the highest-ranked player out of the prizes';
+      return name(g.idx) + ' has clinched ' + ord(g.place) + ' place (' + w(row.wins) + ' win' + (row.wins === 1 ? '' : 's') +
+        '; nobody below can reach ' + w(row.wins) + ' with ' + R + ' game' + (R === 1 ? '' : 's') + ' left) and ' + what + '.';
+    });
+  };
 })(PM);
 
 // PairMaster — table numbers (with players fixed to a table by @12 or @R in their name)
@@ -1551,7 +1588,7 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
   var FORMAT = 'PairMaster event', FORMAT_VERSION = 1;
   var SKIP = { lastSavedName: true, lastBackupRounds: true };
 
-  PM.APP_VERSION = '1.3.2'; // filled in by build.py
+  PM.APP_VERSION = '1.4'; // filled in by build.py
 
   PM.writeEvent = function (t) {
     var copy = JSON.parse(JSON.stringify(t, function (k, v) { return SKIP[k] ? undefined : v; }));
@@ -1790,7 +1827,7 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
   var $ = function (id) { return document.getElementById(id); };
   var st = { t: null, sec: 0, round: 1, tab: 'players', printWhat: 'pairings', printSecs: 'all', standRound: null, printRound: null, printWithStandings: true };
   var undoLog = PM.makeUndo(60);
-  var draft = { method: 'australian', firstRound: 'q13', freshStart: 1, gibUntick: {} };
+  var draft = { method: 'australian', firstRound: 'q13', freshStart: 1, gibUntick: {}, gibChoice: {} };
 
   function esc(s) {
     return String(s).replace(/[&<>"']/g, function (c) {
@@ -2162,7 +2199,7 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
     s.players.forEach(function (pl, p) {
       h += '<tr class="' + (pl.missing ? 'missing' : '') + '"><td class="num">' + (p + 1) + '</td>' +
         '<td><input class="name-input" data-name="' + p + '" maxlength="20" value="' + esc(pl.name) + '"></td>' +
-        (ratings ? '<td class="num"><input class="score" data-rating="' + p + '" inputmode="numeric" maxlength="4" placeholder="unrated" value="' + (PM.ratingOf(pl) || '') + '"></td>' : '') +
+        (ratings ? '<td class="num"><input class="score" data-rating="' + p + '" inputmode="numeric" placeholder="unrated" value="' + (PM.ratingOf(pl) || '') + '"></td>' : '') +
         (schools ? '<td><input class="school-input" data-school="' + p + '" maxlength="30" size="14" value="' + esc(pl.school || '') + '"></td>' : '') +
         (classes ? '<td><input class="school-input" data-klass="' + p + '" maxlength="20" size="10" value="' + esc(pl.klass || '') + '"></td>' : '') +
         '<td><input type="checkbox" data-miss="' + p + '"' + (pl.missing ? ' checked' : '') + ' title="Dropped out / absent"></td>' +
@@ -2173,7 +2210,7 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
         (!started ? '<button class="small danger" data-del="' + p + '">Remove</button>' : '') + '</td></tr>';
     });
     h += '</tbody></table><div class="row" style="margin-top:10px"><input id="p-new" size="28" maxlength="20" placeholder="First name Surname, then Enter">' +
-      (ratings ? '<input id="p-new-rating" class="score" inputmode="numeric" maxlength="4" placeholder="rating">' : '') +
+      (ratings ? '<input id="p-new-rating" class="score" inputmode="numeric" placeholder="rating">' : '') +
       (schools ? '<input id="p-new-school" size="16" maxlength="30" placeholder="School / club">' : '') +
       (classes ? '<input id="p-new-class" size="10" maxlength="20" placeholder="Class">' : '') +
       '<button id="p-add" class="primary">Add player</button></div>' +
@@ -2211,7 +2248,6 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
       if (klass) pl.klass = klass;
       if (Number.isInteger(rating) && rating > 0) pl.rating = rating;
     }
-    function ratingFrom(v) { v = String(v || '').trim(); return /^\d{1,4}$/.test(v) && +v > 0 ? +v : null; }
     $('s-school').onchange = function () { if (this.checked) s.avoidSameSchool = true; else delete s.avoidSameSchool; changed(); };
     $('s-class').onchange = function () { if (this.checked) s.useClasses = true; else delete s.useClasses; changed(); };
     function roundSetting(id, key) { if ($(id)) $(id).onchange = function () { var n = parseInt(this.value, 10); if (n > 0) s[key] = n; else delete s[key]; changed(); }; }
@@ -2221,7 +2257,15 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
       if (!s.players.some(function (pl) { return PM.ratingOf(pl) !== null; })) { alert('No player has a rating yet, so the order stays as it is.'); return; }
       PM.sortByRating(s); changed();
     };
-    $('p-add').onclick = function () { addName($('p-new').value, schools ? $('p-new-school').value : '', classes ? $('p-new-class').value : '', ratings ? ratingFrom($('p-new-rating').value) : null); changed(); $('p-new').focus(); };
+    $('p-add').onclick = function () {
+      var typed = ratings ? PM.ratingInput($('p-new-rating').value) : { valid: true, rating: null };
+      if (!typed.valid) { // a typo: don't add the player as unrated without saying so
+        alert('A rating is a number such as 1650. Leave it empty for an unrated player.');
+        $('p-new-rating').select();
+        return;
+      }
+      addName($('p-new').value, schools ? $('p-new-school').value : '', classes ? $('p-new-class').value : '', typed.rating); changed(); $('p-new').focus();
+    };
     if (ratings) $('p-new-rating').onkeydown = function (e) { if (e.key === 'Enter') $('p-add').onclick(); };
     if (classes) $('p-new-class').onkeydown = function (e) { if (e.key === 'Enter') $('p-add').onclick(); };
     $('p-new').onkeydown = function (e) { if (e.key === 'Enter') $('p-add').onclick(); };
@@ -2308,13 +2352,43 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
   function gibsonSelected(s, plan) {
     return plan.gibsons.filter(function (g) { return !draft.gibUntick[st.sec + ':' + g.idx]; }).map(function (g) { return g.idx; });
   }
+  function standRoundFor(method, round) { return method === 'lagged' && round >= 3 ? round - 2 : round - 1; }
+  // Gibson alert (1.4): who has clinched before this round is drawn, with the director's ticks applied.
+  function gibsonAlertFor(s, round, method) {
+    method = method || draft.method;
+    var a = PM.gibsonAlert(st.t, s, round, standRoundFor(method, round), draft.freshStart);
+    if (a && !a.off) {
+      var sel = gibsonSelected(s, a.plan);
+      a.cfg.players = sel;
+      a.plan = PM.gibsonPlan(st.t, s, round, a.cfg, a.standRound, draft.freshStart);
+    }
+    return a;
+  }
+  function gibsonAlertBlock(s, nextR) {
+    var supported = gibsonUsed(draft.method);
+    var a = gibsonAlertFor(s, nextR, supported ? draft.method : 'australian');
+    if (!a) return '';
+    var lines = PM.gibsonAlertLines(st.t, s, a, function (p) { return nm(s, p); });
+    var choice = draft.gibChoice[st.sec + ':' + nextR];
+    var h = '<div class="gib-alert" id="gib-alert"><b>⚠ Gibson alert – before drawing round ' + nextR + '</b>' +
+      (a.off ? '<p>Gibsonization is set to Off for this division, but:</p>' : '') +
+      lines.map(function (l) { return '<p>' + l + '</p>'; }).join('');
+    if (!supported) return h + '<p class="hint">To Gibsonize, choose Australian, Lagged Australian or King of the Hill as the method.</p></div>';
+    if (a.needPrizes) h += '<p class="hint">To Gibsonize, first enter the number of prizes in the Gibsonization panel below, so PairMaster can choose an opponent who is out of the prizes.</p>';
+    h += '<div class="row"><button id="gib-follow" class="' + (choice === 'follow' ? 'primary' : '') + '"' + (a.needPrizes ? ' disabled' : '') + '>' +
+      (choice === 'follow' ? '✓ ' : '') + 'Gibsonize this round</button>' +
+      '<button id="gib-normal" class="' + (choice === 'normal' ? 'primary' : '') + '">' + (choice === 'normal' ? '✓ ' : '') + 'Draw normally</button>' +
+      '<span class="hint">' + (choice === 'follow' ? 'Round ' + nextR + ' will be drawn with Gibsonization.' : choice === 'normal' ? 'Round ' + nextR + ' will be drawn without Gibsonization.' : 'Choose one before drawing. This only applies to round ' + nextR + '.') + '</span></div>';
+    return h + '</div>';
+  }
   function ordinal(n) { var s = ['th', 'st', 'nd', 'rd'], v = n % 100; return n + (s[(v - 20) % 10] || s[v] || s[0]); }
 
   function gibsonBlock(s, nextR) {
     if (!gibsonUsed(draft.method)) return '';
     var cfg = gibsonCfg(s);
     var modeOpts = PM.GIBSON_MODES.map(function (m) { return '<option value="' + m.id + '"' + (m.id === cfg.mode ? ' selected' : '') + '>' + m.label + '</option>'; }).join('');
-    var h = '<details class="gib"' + (cfg.mode !== 'off' ? ' open' : '') + '><summary><b>Gibsonization</b> <span class="hint">' +
+    var ga = cfg.mode === 'off' && !s.prizes ? gibsonAlertFor(s, nextR) : null;
+    var h = '<details class="gib"' + (cfg.mode !== 'off' || (ga && ga.needPrizes) ? ' open' : '') + '><summary><b>Gibsonization</b> <span class="hint">' +
       (cfg.mode === 'off' ? 'off' : 'on – ' + cfg.prizes + ' prize' + (cfg.prizes === 1 ? '' : 's')) + '</span></summary>' +
       '<div class="row"><label title="The whole event, not the round you are drawing: for a 12-round event enter 12">Total rounds in this division (whole event)</label><input id="g-rounds" type="number" min="1" style="width:70px" value="' + (s.totalRounds || '') + '">' +
       '<label>Prizes</label><input id="g-prizes" type="number" min="1" style="width:70px" value="' + (s.prizes || '') + '"></div>' +
@@ -2367,6 +2441,7 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
 
     var h = '<div class="card"><h2>Draw – Division ' + esc(s.name) + '</h2>' +
       '<p class="hint">' + complete + ' round' + (complete === 1 ? '' : 's') + ' complete, ' + drawn + ' drawn.</p>' +
+      (nextR > drawn ? gibsonAlertBlock(s, nextR) : '') +
       '<div class="row"><label>Method</label><select id="d-method">' + methodOpts + '</select></div>' +
       (!hasRes ? '<div class="row"><label>First round</label><select id="d-first">' + firstOpts + '</select></div>' : '') +
       (draft.method === 'australian' || draft.method === 'lagged'
@@ -2386,6 +2461,9 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
       var miss = PM.missingResults(s, r);
       h += '<button id="r-pill" class="pill' + (miss.length ? ' warn' : '') + '" title="Show who is missing">' +
         (miss.length ? miss.length + ' score' + (miss.length === 1 ? '' : 's') + ' to enter ▾' : 'All results in') + '</button>';
+      var clinch = !miss.length && r === drawn && nextR === drawn + 1 ? gibsonAlertFor(s, nextR, gibsonUsed(draft.method) ? draft.method : 'australian') : null;
+      if (clinch) h += '<span class="pill warn">⚠ ' + clinch.plan.gibsons.map(function (g) { return nm(s, g.idx) + ' has clinched ' + ordinal(g.place); }).join(', ') +
+        ' – see the Gibson alert above before drawing round ' + nextR + '</span>';
       h += '<span class="spacer"></span><button id="r-clear" class="small danger">Clear this round</button>';
     }
     h += '</div>' + (r <= drawn ? '<div id="r-missing" class="missing-list"' + (st.showMissing ? '' : ' hidden') + '></div>' : '');
@@ -2462,6 +2540,9 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
     if ($('g-prizes')) $('g-prizes').onchange = function () { s.prizes = Math.max(1, parseInt(this.value, 10) || 1); changed(); };
     if ($('g-mode')) $('g-mode').onchange = function () { s.gibsonMode = this.value; changed(); };
     if ($('g-missing')) $('g-missing').onchange = function () { if (this.checked) s.gibsonMissingReturn = true; else delete s.gibsonMissingReturn; changed(); };
+    var gibKey = function () { return st.sec + ':' + PM.nextRoundFor(s, draft.method); };
+    if ($('gib-follow')) $('gib-follow').onclick = function () { draft.gibChoice[gibKey()] = 'follow'; render(); };
+    if ($('gib-normal')) $('gib-normal').onclick = function () { draft.gibChoice[gibKey()] = 'normal'; render(); };
     $('main').querySelectorAll('[data-gib]').forEach(function (cb) {
       cb.onchange = function () { draft.gibUntick[st.sec + ':' + this.dataset.gib] = !this.checked; render(); };
     });
@@ -2479,7 +2560,20 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
       var missing = s.players.filter(function (pl) { return pl.missing; }).map(function (pl) { return PM.displayName(pl.name); });
       if (missing.length && !confirm('Still missing: ' + missing.join(', ') + '.\nThey will get a designated loss. Continue?')) return;
       var gopts = null, cfg = gibsonCfg(s);
-      if (gibsonUsed(draft.method) && cfg.mode !== 'off' && cfg.totalRounds) {
+      var ga = gibsonUsed(draft.method) ? gibsonAlertFor(s, round) : null, gkey = st.sec + ':' + round, choice = draft.gibChoice[gkey];
+      if (ga && !choice) {
+        var gl = PM.gibsonAlertLines(st.t, s, ga, function (p) { return PM.displayName(s.players[p].name); }).join('\n');
+        var showAlert = function () { var el = $('gib-alert'); if (el && el.scrollIntoView) el.scrollIntoView({ block: 'center' }); };
+        if (ga.needPrizes) {
+          alert(gl + '\n\nTo Gibsonize, enter the number of prizes in the Gibsonization panel first. Or choose "Draw normally" in the Gibson alert.');
+          showAlert(); return;
+        }
+        if (!confirm(gl + '\n\nOK = Gibsonize round ' + round + '.\nCancel = go back (choose "Draw normally" there to draw without it).')) { showAlert(); return; }
+        choice = draft.gibChoice[gkey] = 'follow';
+      }
+      if (ga) {
+        if (choice === 'follow') gopts = ga.cfg;
+      } else if (gibsonUsed(draft.method) && cfg.mode !== 'off' && cfg.totalRounds) {
         var sr = draft.method === 'lagged' && round >= 3 ? round - 2 : round - 1;
         var all = PM.gibsonPlan(st.t, s, round, cfg, sr, draft.freshStart);
         gopts = { totalRounds: cfg.totalRounds, prizes: cfg.prizes, mode: cfg.mode, missingMayReturn: cfg.missingMayReturn, players: gibsonSelected(s, all) };
