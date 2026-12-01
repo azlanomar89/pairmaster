@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-vwK48kLo0cUUUaaKdbPF2uBda1rXjUUoiQJIimYRagU='; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-mhAqfSEf9ktUivdRb8A226wa1QZ7tV0nY7v0Kj/ZoTA='; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
 <title>PairMaster</title>
 <style>
 :root {
@@ -86,9 +86,12 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 .preview td, .preview th { background: none !important; color: #000; border-bottom: 1px solid #ddd; }
 .gib-alert { border: 2px solid var(--warn); background: var(--warn-soft); border-radius: 8px; padding: 8px 12px; margin: 8px 0; }
 .gib-alert p { margin: 6px 0; }
-details.gib { border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; margin: 8px 0; }
-details.gib summary { cursor: pointer; }
-details.gib .row label { color: var(--ink); font-size: 14px; }
+table.plan-steps { width: auto; margin: 6px 0; }
+table.plan-steps td { vertical-align: middle; }
+details.gib, details.plan { border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; margin: 8px 0; }
+details.gib summary, details.plan summary { cursor: pointer; }
+details.gib .row label, details.plan .row label { color: var(--ink); font-size: 14px; }
+@media (max-width: 760px) { table.plan-steps select { max-width: 34vw; } table.plan-steps th, table.plan-steps td { padding: 4px; } details.plan { padding: 6px 8px; } }  /* the plan fits a phone without sideways scrolling */
 .preview { overflow-x: auto; }
 .cards { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .scorecard { border: 1px solid #999; border-radius: 6px; padding: 8px 10px; break-inside: avoid; page-break-inside: avoid; }
@@ -129,7 +132,7 @@ body.board .board-playoff { margin: 0 0 18px; font-size: 30px; font-weight: 700;
 </head>
 <body>
 <header class="topbar no-print">
-  <div class="brand">PairMaster <span class="version">1.4</span></div>
+  <div class="brand">PairMaster <span class="version">1.5</span></div>
   <div class="event" id="event-label"></div>
   <div class="spacer"></div>
   <span class="saved" id="saved-label"></span>
@@ -265,6 +268,9 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
     sec.players[p].games[round - 1] = { opp: p, score: 0, first: false, nongame: 'L', forfeit: true, margin: m };
   };
 
+  // Wins for display: 1.5 -> "1½", and half a win on its own -> "½" (not "0½").
+  PM.fmtWins = function (w) { return String(w).replace(/^0\.5$/, '½').replace('.5', '½'); };
+
   PM.roundsDrawn = function (sec) {
     var n = 0;
     sec.players.forEach(function (pl) { if (pl.games.length > n) n = pl.games.length; });
@@ -394,6 +400,7 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
             return g === null || (g && typeof g === 'object' && Number.isInteger(g.aScore) && Number.isInteger(g.bScore) && typeof g.aFirst === 'boolean');
           }))) return false;
       if (s.gibsonMissingReturn !== undefined && typeof s.gibsonMissingReturn !== 'boolean') return false;
+      if (s.drawPlan !== undefined && !(PM.validPlan && PM.validPlan(s.drawPlan))) return false;
       if (!count(s.schoolFrom) || !count(s.schoolTo)) return false;
       var ex = s.prizeExtras;
       if (ex !== undefined && (!ex || typeof ex !== 'object' || !count(ex.from) || !count(ex.to) ||
@@ -1116,6 +1123,114 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
   };
 })(PM);
 
+// PairMaster — draw plan (1.5). The director sets, at the start, which draw method each round uses,
+// e.g. round 1 quarters, rounds 2-13 Australian, 14-16 King of the Hill. Each round PairMaster then
+// picks the method (the director can still change it for one draw). Stored per division as
+// sec.drawPlan = [{ from: 1, method: <first-round style> }, { from: N, method: <method>, fresh?: G }, ...]
+// fresh: from this step on, players may meet again opponents they met before game G (Australian/Lagged).
+var PM = (typeof PM !== 'undefined') ? PM : {};
+
+(function (PM) {
+  'use strict';
+
+  var FIRST = { q13: 'Quarters 1v3', q12: 'Quarters 1v2', halves: 'Halves', chance: 'Chance' };
+  var LATER = { australian: 'Australian', lagged: 'Lagged Australian', koth: 'King of the Hill',
+    halves: 'Halves', quarters12: 'Quarters 1v2', chance: 'Chance' };
+  var FRESH_OK = { australian: true, lagged: true };
+  PM.PLAN_METHODS = (PM.METHODS || []).filter(function (m) { return LATER[m.id]; });
+
+  // KOTH for the last round (up to 8 rounds), last 2 (9-12), last 3 (13+); Australian in between.
+  // When a division is too small for that many rounds without rematches, Australian starts afresh
+  // every few rounds (a block may use about 3/4 of the possible opponents).
+  PM.standardPlan = function (totalRounds, players, firstRound) {
+    var R = Math.max(1, totalRounds | 0), plan = [{ from: 1, method: FIRST[firstRound] ? firstRound : 'q13' }];
+    if (R === 1) return plan;
+    var k = R <= 8 ? 1 : R <= 12 ? 2 : 3, kothFrom = Math.max(2, R - k + 1);
+    if (kothFrom > 2) {
+      plan.push({ from: 2, method: 'australian' });
+      var n = Math.max(2, players | 0), cycle = n % 2 ? n : n - 1, block = Math.max(2, Math.floor(cycle * 3 / 4));
+      for (var f = 1 + block; f < kothFrom; f += block) plan.push({ from: f, method: 'australian', fresh: f });
+    }
+    plan.push({ from: kothFrom, method: 'koth' });
+    return plan;
+  };
+
+  PM.planStep = function (plan, round) {
+    var step = plan[0];
+    plan.forEach(function (s) { if (s.from <= round) step = s; });
+    return step;
+  };
+
+  PM.planFresh = function (plan, round) {
+    var fresh = 1;
+    plan.forEach(function (s) { if (s.from <= round && s.fresh) fresh = s.fresh; });
+    return fresh;
+  };
+
+  // Tidies a plan the director typed: sorted, one step per round, known methods only.
+  // Returns { plan, problems: [plain sentences] }.
+  PM.cleanPlan = function (plan, totalRounds) {
+    var problems = [], byFrom = {}, max = totalRounds > 0 ? totalRounds : Infinity;
+    var first = plan[0] && plan[0].from === 1 && FIRST[plan[0].method] ? plan[0].method : 'q13';
+    if (plan[0] && plan[0].from === 1 && !FIRST[plan[0].method]) problems.push('Round 1 uses a first-round style, so it was set to Quarters 1v3.');
+    plan.forEach(function (s) {
+      if (!s || !Number.isInteger(s.from) || s.from < 2 || !LATER[s.method]) return;
+      if (s.from > max) { problems.push('The step from round ' + s.from + ' was removed: the division has ' + totalRounds + ' rounds.'); return; }
+      byFrom[s.from] = s;
+    });
+    var out = [{ from: 1, method: first }], seen = {};
+    Object.keys(byFrom).map(Number).sort(function (a, b) { return a - b; }).forEach(function (f) {
+      var s = byFrom[f], step = { from: f, method: s.method };
+      if (s.method === 'lagged' && f < 3) {
+        problems.push('Lagged Australian can start from round 3 at the earliest, so that step now starts at round 3.');
+        step.from = 3;
+        if (step.from > max) return;
+      }
+      if (FRESH_OK[s.method] && Number.isInteger(s.fresh) && s.fresh > 1 && s.fresh <= step.from) step.fresh = s.fresh;
+      if (seen[step.from] !== undefined) out[seen[step.from]] = step;
+      else { seen[step.from] = out.length; out.push(step); }
+    });
+    // Rounds after 1 that no step covers are drawn Australian: say so in the plan instead of leaving round 1's style there.
+    if (out.length > 1 && out[1].from > 2) out.splice(1, 0, { from: 2, method: 'australian' });
+    return { plan: out, problems: problems };
+  };
+
+  PM.validPlan = function (plan) {
+    if (!Array.isArray(plan) || !plan.length || plan.length > 200) return false;
+    return plan.every(function (s, i) {
+      if (!s || typeof s !== 'object' || !Number.isInteger(s.from)) return false;
+      if (i === 0) return s.from === 1 && !!FIRST[s.method] && s.fresh === undefined;
+      return s.from >= 2 && !!LATER[s.method] && (s.fresh === undefined || (Number.isInteger(s.fresh) && !!FRESH_OK[s.method]));
+    });
+  };
+
+  PM.planLabel = function (s, i) { return i === 0 ? FIRST[s.method] : LATER[s.method]; };
+
+  // "Round 1 Quarters 1v3 · 2–8 Australian · 9–13 Australian, fresh start from game 9 · 14–16 King of the Hill"
+  PM.planSummary = function (plan, totalRounds) {
+    return plan.map(function (s, i) {
+      var to = i + 1 < plan.length ? plan[i + 1].from - 1 : Math.max(s.from, totalRounds || s.from);
+      return (i === 0 ? 'Round ' : '') + (to > s.from ? s.from + '–' + to : s.from) + ' ' + PM.planLabel(s, i) +
+        (s.fresh ? ', fresh start from game ' + s.fresh : '');
+    }).join(' · ');
+  };
+
+  // What the plan says to draw next: { round, method, firstRound, freshStart }, or null without a plan.
+  // Lagged Australian draws the next undrawn round before the last one is finished; other methods wait.
+  PM.planNext = function (sec) {
+    var plan = sec.drawPlan;
+    if (!PM.validPlan(plan)) return null;
+    var methodFor = function (r) { var st = PM.planStep(plan, r); return r === 1 || st === plan[0] ? 'australian' : st.method; };
+    var drawn = PM.roundsDrawn(sec), complete = PM.roundsComplete(sec), d = drawn + 1, round, method;
+    if (methodFor(d) === 'lagged' && d >= 3) { round = d; method = 'lagged'; }
+    else {
+      round = complete + 1; method = methodFor(round);
+      if (method === 'lagged') method = methodFor(d); // redrawing a lagged round: follow the next step instead
+    }
+    return { round: round, method: method, firstRound: plan[0].method, freshStart: PM.planFresh(plan, round) };
+  };
+})(PM);
+
 // PairMaster — Gibsonization (as in John Chew's tsh).
 // A player whose final place can no longer change is paired with the highest-ranked
 // player who can no longer reach the prizes, so they don't decide the race for prizes.
@@ -1220,7 +1335,7 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
   PM.gibsonAlertLines = function (t, sec, alert, name) {
     if (!alert) return [];
     var rows = PM.standings(t, sec, alert.standRound), R = alert.plan.remaining;
-    var w = function (x) { return String(x).replace('.5', '½'); };
+    var w = PM.fmtWins;
     var ord = function (n) { var s = ['th', 'st', 'nd', 'rd'], v = n % 100; return n + (s[(v - 20) % 10] || s[v] || s[0]); };
     var gibs = {}; alert.plan.gibsons.forEach(function (g) { gibs[g.idx] = true; });
     return alert.plan.gibsons.map(function (g) {
@@ -1588,7 +1703,7 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
   var FORMAT = 'PairMaster event', FORMAT_VERSION = 1;
   var SKIP = { lastSavedName: true, lastBackupRounds: true };
 
-  PM.APP_VERSION = '1.4'; // filled in by build.py
+  PM.APP_VERSION = '1.5'; // filled in by build.py
 
   PM.writeEvent = function (t) {
     var copy = JSON.parse(JSON.stringify(t, function (k, v) { return SKIP[k] ? undefined : v; }));
@@ -1725,7 +1840,7 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
   PM.playoffSummary = function (t, sec, name) {
     var ps = PM.playoffStatus(sec);
     if (!ps || PM.playoffStale(t, sec)) return '';
-    var w = function (x) { return String(x).replace('.5', '½'); }, hi = Math.max(ps.winsA, ps.winsB), lo = Math.min(ps.winsA, ps.winsB);
+    var w = PM.fmtWins, hi = Math.max(ps.winsA, ps.winsB), lo = Math.min(ps.winsA, ps.winsB);
     var head = 'Playoff final (best of ' + ps.bestOf + '): ';
     if (ps.done) {
       return head + name(ps.winner) + ' beat ' + name(ps.loser) + ' ' + w(hi) + '–' + w(lo) +
@@ -1800,7 +1915,7 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
   };
 
   function signed(v) { return v > 0 ? '+' + v : String(v); }
-  function wins(w) { return String(w).replace('.5', '½'); }
+  function wins(w) { return PM.fmtWins(w); }
 
   // The same content as plain text (for screen readers, very old phones, or pasting into a message).
   PM.shareText = function (t, si, opts) {
@@ -1827,7 +1942,7 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
   var $ = function (id) { return document.getElementById(id); };
   var st = { t: null, sec: 0, round: 1, tab: 'players', printWhat: 'pairings', printSecs: 'all', standRound: null, printRound: null, printWithStandings: true };
   var undoLog = PM.makeUndo(60);
-  var draft = { method: 'australian', firstRound: 'q13', freshStart: 1, gibUntick: {}, gibChoice: {} };
+  var draft = { method: 'australian', firstRound: 'q13', freshStart: 1, gibUntick: {}, gibChoice: {}, planOverride: {}, planNote: '' };
 
   function esc(s) {
     return String(s).replace(/[&<>"']/g, function (c) {
@@ -1843,7 +1958,7 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
   function dmyToIso(s) { var m = /^(\d{1,2})\.(\d{1,2})\.(\d{4})$/.exec(s || ''); return m ? m[3] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[1]).slice(-2) : ''; }
   function isoToDmy(s) { var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s || ''); return m ? m[3] + '.' + m[2] + '.' + m[1] : ''; }
   function fmtSigned(n) { return n > 0 ? '+' + n : String(n); }
-  function fmtWins(w) { return String(w).replace('.5', '½'); }
+  function fmtWins(w) { return PM.fmtWins(w); }
   function forfeitMargin() { return Number.isInteger(st.t.forfeitMargin) ? st.t.forfeitMargin : 100; }
   // Label for a game against yourself: bye, designated result or forfeit (with its margin).
   function nongameLabel(g, style) {
@@ -2424,6 +2539,45 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
     return h + '</details>';
   }
 
+  // Draw plan (1.5): the division's plan sets the method, first-round style and fresh start for the next draw,
+  // unless the director changed them by hand for that draw (draft.planOverride, for that round only).
+  function applyPlan(s) {
+    var nx = PM.planNext(s);
+    if (!nx) return null;
+    nx.key = st.sec + ':' + nx.round;
+    nx.byHand = !!draft.planOverride[nx.key];
+    if (!nx.byHand) { draft.method = nx.method; draft.firstRound = nx.firstRound; draft.freshStart = nx.freshStart; }
+    return nx;
+  }
+  function planBlock(s) {
+    var plan = PM.validPlan(s.drawPlan) ? s.drawPlan : null, R = s.totalRounds || 0;
+    var h = '<details class="plan" id="plan-panel"' + (st.planOpen ? ' open' : '') + '><summary><b>Draw plan</b> <span class="hint">' +
+      (plan ? esc(PM.planSummary(plan, R)) : 'not set – you choose the method before each draw') + '</span></summary>' +
+      '<p class="hint">Set the method for every round now and PairMaster picks it each round. You can still change it for a single draw.</p>' +
+      '<div class="row"><label title="The whole event: for a 12-round event enter 12">Total rounds in this division (whole event)</label>' +
+      '<input id="p-rounds" type="number" min="1" style="width:70px" value="' + (R || '') + '">' +
+      '<button id="p-standard">' + (plan ? 'Replace with the standard plan' : 'Use the standard plan') + '</button>' +
+      (plan ? '<button id="p-clear" class="small danger">Remove the plan</button>' : '') + '</div>' +
+      '<p class="hint">Standard plan: round 1 your first-round style, then Australian, and King of the Hill for the last round ' +
+      '(last 2 rounds from 9 rounds, last 3 from 13). In a small division it lets rematches happen again part-way, so Australian does not run out of new opponents.</p>';
+    if (plan) {
+      h += '<table class="plan-steps"><thead><tr><th>Rounds</th><th>Method</th><th>Fresh start from game</th><th></th></tr></thead><tbody>';
+      plan.forEach(function (stp, i) {
+        var to = i + 1 < plan.length ? plan[i + 1].from - 1 : Math.max(stp.from, R || stp.from);
+        var list = i === 0 ? PM.FIRST_ROUND : PM.PLAN_METHODS;
+        var opts = list.map(function (m) { return '<option value="' + m.id + '"' + (m.id === stp.method ? ' selected' : '') + '>' + m.label + '</option>'; }).join('');
+        h += '<tr><td>' + (i === 0 ? 'Round 1' : 'From <input data-pf="' + i + '" type="number" min="2" style="width:60px" value="' + stp.from + '">') +
+          (to > stp.from ? ' to ' + to : '') + '</td><td><select data-pm="' + i + '">' + opts + '</select></td><td>' +
+          (stp.method === 'australian' || stp.method === 'lagged'
+            ? '<input data-pg="' + i + '" type="number" min="2" style="width:60px" value="' + (stp.fresh || '') + '" placeholder="–" title="Leave blank to keep avoiding all earlier opponents">' : '') +
+          '</td><td>' + (i ? '<button class="small" data-pdel="' + i + '" title="Remove this step">✕</button>' : '') + '</td></tr>';
+      });
+      h += '</tbody></table><div class="row"><button id="p-add" class="small">Add a step</button></div>';
+      if (draft.planNote) h += '<p class="pill warn">' + esc(draft.planNote) + '</p>';
+    }
+    return h + '</details>';
+  }
+
   function renderRound(main) {
     var s = sec(), drawn = PM.roundsDrawn(s), complete = PM.roundsComplete(s);
     if (st.round > drawn + 1) st.round = drawn + 1;
@@ -2431,6 +2585,7 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
     var r = st.round;
     if (!s.players.length) { main.innerHTML = '<div class="card">Add players to this division first.</div>'; return; }
 
+    var nx = applyPlan(s);
     var nextR = PM.nextRoundFor(s, draft.method);
     var opts = '';
     for (var i = 1; i <= Math.max(drawn, 1); i++) opts += '<option value="' + i + '"' + (i === r ? ' selected' : '') + '>Round ' + i + '</option>';
@@ -2442,7 +2597,10 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
     var h = '<div class="card"><h2>Draw – Division ' + esc(s.name) + '</h2>' +
       '<p class="hint">' + complete + ' round' + (complete === 1 ? '' : 's') + ' complete, ' + drawn + ' drawn.</p>' +
       (nextR > drawn ? gibsonAlertBlock(s, nextR) : '') +
-      '<div class="row"><label>Method</label><select id="d-method">' + methodOpts + '</select></div>' +
+      planBlock(s) +
+      '<div class="row"><label>Method</label><select id="d-method">' + methodOpts + '</select>' +
+      (nx ? (nx.byHand ? '<span class="hint">Changed by hand for this draw.</span><button id="d-plan-back" class="small">Back to the plan</button>'
+        : '<span class="hint">From the draw plan</span>') : '') + '</div>' +
       (!hasRes ? '<div class="row"><label>First round</label><select id="d-first">' + firstOpts + '</select></div>' : '') +
       (draft.method === 'australian' || draft.method === 'lagged'
         ? '<div class="row"><label>Fresh start with game</label><input id="d-fresh" type="number" min="1" style="width:70px" value="' + draft.freshStart + '"><span class="hint">Leave at 1 unless you want to allow rematches against opponents from before that game.</span></div>' : '') +
@@ -2533,9 +2691,12 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
   }
 
   function bindDraw(s) {
-    $('d-method').onchange = function () { draft.method = this.value; render(); };
-    if ($('d-first')) $('d-first').onchange = function () { draft.firstRound = this.value; };
-    if ($('d-fresh')) $('d-fresh').onchange = function () { draft.freshStart = Math.max(1, parseInt(this.value, 10) || 1); render(); };
+    var byHand = function () { var nx = PM.planNext(s); if (nx) draft.planOverride[st.sec + ':' + nx.round] = true; };
+    $('d-method').onchange = function () { byHand(); draft.method = this.value; render(); };
+    if ($('d-first')) $('d-first').onchange = function () { byHand(); draft.firstRound = this.value; render(); };
+    if ($('d-fresh')) $('d-fresh').onchange = function () { byHand(); draft.freshStart = Math.max(1, parseInt(this.value, 10) || 1); render(); };
+    if ($('d-plan-back')) $('d-plan-back').onclick = function () { var nx = PM.planNext(s); if (nx) delete draft.planOverride[st.sec + ':' + nx.round]; render(); };
+    bindPlan(s);
     if ($('g-rounds')) $('g-rounds').onchange = function () { s.totalRounds = Math.max(0, parseInt(this.value, 10) || 0); changed(); };
     if ($('g-prizes')) $('g-prizes').onchange = function () { s.prizes = Math.max(1, parseInt(this.value, 10) || 1); changed(); };
     if ($('g-mode')) $('g-mode').onchange = function () { s.gibsonMode = this.value; changed(); };
@@ -2581,6 +2742,55 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
       PM.draw(st.t, s, draft.method, { firstRound: draft.firstRound, freshStart: draft.freshStart, round: round, gibson: gopts });
       st.round = round; changed();
     };
+  }
+
+  function bindPlan(s) {
+    if ($('plan-panel')) $('plan-panel').ontoggle = function () { st.planOpen = this.open; };
+    var setPlan = function (steps) {
+      var r = PM.cleanPlan(steps, s.totalRounds || 0);
+      s.drawPlan = r.plan; draft.planNote = r.problems.join(' '); changed();
+    };
+    var current = function () { return JSON.parse(JSON.stringify(s.drawPlan || [])); };
+    if ($('p-rounds')) $('p-rounds').onchange = function () {
+      s.totalRounds = Math.max(0, parseInt(this.value, 10) || 0);
+      if (PM.validPlan(s.drawPlan)) setPlan(current()); else changed();
+    };
+    if ($('p-standard')) $('p-standard').onclick = function () {
+      if (!(s.totalRounds > 0)) { alert('Enter the total number of rounds in this division first (for example 12 for a 12-round event).'); return; }
+      if (PM.validPlan(s.drawPlan) && !confirm('Replace the draw plan with the standard plan?')) return;
+      var active = s.players.filter(function (pl) { return !pl.missing; }).length;
+      var first = PM.validPlan(s.drawPlan) ? s.drawPlan[0].method : draft.firstRound;
+      st.planOpen = true; draft.planNote = '';
+      s.drawPlan = PM.standardPlan(s.totalRounds, active, first); changed();
+    };
+    if ($('p-clear')) $('p-clear').onclick = function () {
+      if (!confirm('Remove the draw plan? You will choose the method before each draw again.')) return;
+      delete s.drawPlan; draft.planNote = ''; changed();
+    };
+    if ($('p-add')) $('p-add').onclick = function () {
+      var steps = current(), from = steps[steps.length - 1].from + 1;
+      if (s.totalRounds > 0 && from > s.totalRounds) { alert('The last step already starts at the last round (' + s.totalRounds + '). Change its round first, or raise the total rounds.'); return; }
+      steps.push({ from: from, method: 'australian' }); setPlan(steps);
+    };
+    var main = $('main');
+    main.querySelectorAll('[data-pf]').forEach(function (inp) {
+      inp.onchange = function () { var steps = current(); steps[+this.dataset.pf].from = parseInt(this.value, 10) || 0; setPlan(steps); };
+    });
+    main.querySelectorAll('[data-pm]').forEach(function (sel) {
+      sel.onchange = function () { var steps = current(), stp = steps[+this.dataset.pm]; stp.method = this.value; setPlan(steps); };
+    });
+    main.querySelectorAll('[data-pg]').forEach(function (inp) {
+      inp.onchange = function () {
+        var steps = current(), stp = steps[+this.dataset.pg], v = parseInt(this.value, 10) || 0;
+        if (v > 1) stp.fresh = v; else delete stp.fresh;
+        setPlan(steps);
+        if (v > 1 && !(PM.validPlan(s.drawPlan) && s.drawPlan.some(function (x) { return x.fresh === v; })))
+          { draft.planNote = (draft.planNote ? draft.planNote + ' ' : '') + 'A fresh start must be a game no later than the round the step starts.'; render(); }
+      };
+    });
+    main.querySelectorAll('[data-pdel]').forEach(function (b) {
+      b.onclick = function () { var steps = current(); steps.splice(+this.dataset.pdel, 1); setPlan(steps); };
+    });
   }
 
   function bindRound(s, r) {
@@ -3039,7 +3249,7 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
           x.font = F('400', 25); x.fillStyle = SHARE.muted; x.fillText(fit(x, r.note, 600), 140, top + Math.round(h * 0.84)); x.fillStyle = SHARE.ink;
         } else x.fillText(fit(x, r.name, 600), 140, mid);
         x.font = F('700', 34); x.textAlign = 'right';
-        x.fillText(String(r.wins).replace('.5', '½'), 800, mid);
+        x.fillText(PM.fmtWins(r.wins), 800, mid);
         x.fillText(pg.key === 'total' ? r.value : (r.value > 0 ? '+' + r.value : r.value), 1024, mid);
         x.textAlign = 'left';
         return;
