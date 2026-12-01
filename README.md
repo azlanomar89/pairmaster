@@ -50,7 +50,7 @@ up to 500 players and 60-player, 59-round events.
 
 ## Versions
 
-- **1.6**: standings show how far each player moved since the previous round (▲2 up two places, ▼1 down one, – same), on the Standings tab and the projector.
+- **1.6**: standings show how far each player moved since the previous round (▲2 up two places, ▼1 down one, – same), on the Standings tab, the projector and printed standings.
 - **1.5**: draw plan: set the method for every round at the start (or use the standard plan: Australian, then
   King of the Hill for the last rounds, with a fresh start part-way in small divisions), and PairMaster picks it each round. Also: half a win on its own now shows as ½ (not 0½).
 - **1.4**: Gibson alert: before each draw PairMaster tells you if anyone has clinched (even with Gibsonization set
