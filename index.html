@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-pniGzAZlCZgG0JMsepvDBBzgfEB8Funu8LJe5/OJX78='; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-kM+BHrNKLlB3bayq2t8WaEASMS4a9/nHBw47zmiuxkY='; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
 <title>PairMaster</title>
 <style>
 :root {
@@ -135,7 +135,7 @@ body.board .board-playoff { margin: 0 0 18px; font-size: 30px; font-weight: 700;
 </head>
 <body>
 <header class="topbar no-print">
-  <div class="brand">PairMaster <span class="version">1.6</span></div>
+  <div class="brand">PairMaster <span class="version">1.6.1</span></div>
   <div class="event" id="event-label"></div>
   <div class="spacer"></div>
   <span class="saved" id="saved-label"></span>
@@ -419,6 +419,7 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
           }))) return false;
       if (s.gibsonMissingReturn !== undefined && typeof s.gibsonMissingReturn !== 'boolean') return false;
       if (s.drawPlan !== undefined && !(PM.validPlan && PM.validPlan(s.drawPlan))) return false;
+      if (s.drawPlanStandard !== undefined && s.drawPlanStandard !== true) return false;
       if (!count(s.schoolFrom) || !count(s.schoolTo)) return false;
       var ex = s.prizeExtras;
       if (ex !== undefined && (!ex || typeof ex !== 'object' || !count(ex.from) || !count(ex.to) ||
@@ -531,6 +532,9 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
       else if (o.ratings && /^(-?\d+(\.\d+)?|unrated|nr|n\/a|-)$/i.test(x)) return; // a rating that doesn't fit: unrated
       else if (x) texts.push(x);
     });
+    // "Aina Rahman 1650" (a space, not a comma, before the rating): the number at the end is the rating.
+    var tail = o.ratings && out.rating === null && /^(.*\S)\s+(\d{3,4})$/.exec(out.name);
+    if (tail && +tail[2] > 0) { out.name = tail[1]; out.rating = +tail[2]; }
     if (o.schools) out.school = texts.shift() || '';
     if (o.classes) out.klass = texts.shift() || '';
     return out;
@@ -1218,8 +1222,21 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
     return plan.every(function (s, i) {
       if (!s || typeof s !== 'object' || !Number.isInteger(s.from)) return false;
       if (i === 0) return s.from === 1 && !!FIRST[s.method] && s.fresh === undefined;
-      return s.from >= 2 && !!LATER[s.method] && (s.fresh === undefined || (Number.isInteger(s.fresh) && !!FRESH_OK[s.method]));
+      // steps in round order, one per round; a fresh start is a game no later than its step's first round
+      return s.from > plan[i - 1].from && !!LATER[s.method] &&
+        (s.fresh === undefined || (Number.isInteger(s.fresh) && s.fresh > 1 && s.fresh <= s.from && !!FRESH_OK[s.method]));
     });
+  };
+
+  // The plan in force. A standard plan (sec.drawPlanStandard) is worked out again from the total rounds and the
+  // players present, so it stays right when the total changes or entries come in after it was set. A plan the
+  // director changed by hand is used as it is. Only rounds still to be drawn are affected.
+  PM.effectivePlan = function (sec) {
+    if (!PM.validPlan(sec.drawPlan)) return null;
+    if (sec.drawPlanStandard !== true || !(sec.totalRounds > 0)) return sec.drawPlan;
+    var present = sec.players.filter(function (pl) { return !pl.missing; }).length;
+    if (present < 2) return sec.drawPlan;
+    return PM.standardPlan(sec.totalRounds, present, sec.drawPlan[0].method);
   };
 
   PM.planLabel = function (s, i) { return i === 0 ? FIRST[s.method] : LATER[s.method]; };
@@ -1236,8 +1253,8 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
   // What the plan says to draw next: { round, method, firstRound, freshStart }, or null without a plan.
   // Lagged Australian draws the next undrawn round before the last one is finished; other methods wait.
   PM.planNext = function (sec) {
-    var plan = sec.drawPlan;
-    if (!PM.validPlan(plan)) return null;
+    var plan = PM.effectivePlan(sec);
+    if (!plan) return null;
     var methodFor = function (r) { var st = PM.planStep(plan, r); return r === 1 || st === plan[0] ? 'australian' : st.method; };
     var drawn = PM.roundsDrawn(sec), complete = PM.roundsComplete(sec), d = drawn + 1, round, method;
     if (methodFor(d) === 'lagged' && d >= 3) { round = d; method = 'lagged'; }
@@ -1721,7 +1738,7 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
   var FORMAT = 'PairMaster event', FORMAT_VERSION = 1;
   var SKIP = { lastSavedName: true, lastBackupRounds: true };
 
-  PM.APP_VERSION = '1.6'; // filled in by build.py
+  PM.APP_VERSION = '1.6.1'; // filled in by build.py
 
   PM.writeEvent = function (t) {
     var copy = JSON.parse(JSON.stringify(t, function (k, v) { return SKIP[k] ? undefined : v; }));
@@ -2568,7 +2585,7 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
     return nx;
   }
   function planBlock(s) {
-    var plan = PM.validPlan(s.drawPlan) ? s.drawPlan : null, R = s.totalRounds || 0;
+    var plan = PM.effectivePlan(s), R = s.totalRounds || 0;
     var h = '<details class="plan" id="plan-panel"' + (st.planOpen ? ' open' : '') + '><summary><b>Draw plan</b> <span class="hint">' +
       (plan ? esc(PM.planSummary(plan, R)) : 'not set – you choose the method before each draw') + '</span></summary>' +
       '<p class="hint">Set the method for every round now and PairMaster picks it each round. You can still change it for a single draw.</p>' +
@@ -2579,6 +2596,9 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
       '<p class="hint">Standard plan: round 1 your first-round style, then Australian, and King of the Hill for the last round ' +
       '(last 2 rounds from 9 rounds, last 3 from 13). In a small division it lets rematches happen again part-way, so Australian does not run out of new opponents.</p>';
     if (plan) {
+      h += s.drawPlanStandard === true
+        ? '<p class="hint">This is the standard plan: it follows the total rounds and the players present (missing players are not counted), so it updates by itself if they change. Changing a step makes it your own plan, which is kept as it is.</p>'
+        : '<p class="hint">Your own plan: it is kept as it is. If the total rounds change, check it still fits.</p>';
       h += '<table class="plan-steps"><thead><tr><th>Rounds</th><th>Method</th><th>Fresh start from game</th><th></th></tr></thead><tbody>';
       plan.forEach(function (stp, i) {
         var to = i + 1 < plan.length ? plan[i + 1].from - 1 : Math.max(stp.from, R || stp.from);
@@ -2715,7 +2735,7 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
     if ($('d-fresh')) $('d-fresh').onchange = function () { byHand(); draft.freshStart = Math.max(1, parseInt(this.value, 10) || 1); render(); };
     if ($('d-plan-back')) $('d-plan-back').onclick = function () { var nx = PM.planNext(s); if (nx) delete draft.planOverride[st.sec + ':' + nx.round]; render(); };
     bindPlan(s);
-    if ($('g-rounds')) $('g-rounds').onchange = function () { s.totalRounds = Math.max(0, parseInt(this.value, 10) || 0); changed(); };
+    if ($('g-rounds')) $('g-rounds').onchange = function () { setTotalRounds(s, this.value); };
     if ($('g-prizes')) $('g-prizes').onchange = function () { s.prizes = Math.max(1, parseInt(this.value, 10) || 1); changed(); };
     if ($('g-mode')) $('g-mode').onchange = function () { s.gibsonMode = this.value; changed(); };
     if ($('g-missing')) $('g-missing').onchange = function () { if (this.checked) s.gibsonMissingReturn = true; else delete s.gibsonMissingReturn; changed(); };
@@ -2762,28 +2782,40 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
     };
   }
 
+  // Total rounds (from the plan box or the Gibson box). A standard plan follows by itself; the director's own plan
+  // is tidied (steps past the last round removed) with a note to check it.
+  function setTotalRounds(s, value) {
+    var was = s.totalRounds || 0;
+    s.totalRounds = Math.max(0, parseInt(value, 10) || 0);
+    if (PM.validPlan(s.drawPlan) && s.drawPlanStandard !== true && s.totalRounds !== was) {
+      var r = PM.cleanPlan(s.drawPlan, s.totalRounds);
+      s.drawPlan = r.plan;
+      draft.planNote = r.problems.concat(['The total is now ' + (s.totalRounds || 'not set') + ' rounds: check the draw plan still fits (it was set by hand, so it is not changed by itself).']).join(' ');
+      st.planOpen = true;
+    }
+    changed();
+  }
   function bindPlan(s) {
     if ($('plan-panel')) $('plan-panel').ontoggle = function () { st.planOpen = this.open; };
+    // Any change to a step makes the plan the director's own (no longer rebuilt as the standard plan).
     var setPlan = function (steps) {
       var r = PM.cleanPlan(steps, s.totalRounds || 0);
-      s.drawPlan = r.plan; draft.planNote = r.problems.join(' '); changed();
+      s.drawPlan = r.plan; delete s.drawPlanStandard; draft.planNote = r.problems.join(' '); changed();
     };
-    var current = function () { return JSON.parse(JSON.stringify(s.drawPlan || [])); };
-    if ($('p-rounds')) $('p-rounds').onchange = function () {
-      s.totalRounds = Math.max(0, parseInt(this.value, 10) || 0);
-      if (PM.validPlan(s.drawPlan)) setPlan(current()); else changed();
-    };
+    var current = function () { return JSON.parse(JSON.stringify(PM.effectivePlan(s) || [])); };
+    if ($('p-rounds')) $('p-rounds').onchange = function () { setTotalRounds(s, this.value); };
     if ($('p-standard')) $('p-standard').onclick = function () {
       if (!(s.totalRounds > 0)) { alert('Enter the total number of rounds in this division first (for example 12 for a 12-round event).'); return; }
-      if (PM.validPlan(s.drawPlan) && !confirm('Replace the draw plan with the standard plan?')) return;
       var active = s.players.filter(function (pl) { return !pl.missing; }).length;
+      if (active < 2) { alert('Add the players first: the standard plan depends on how many are playing.'); return; }
+      if (PM.validPlan(s.drawPlan) && !confirm('Replace the draw plan with the standard plan?')) return;
       var first = PM.validPlan(s.drawPlan) ? s.drawPlan[0].method : draft.firstRound;
       st.planOpen = true; draft.planNote = '';
-      s.drawPlan = PM.standardPlan(s.totalRounds, active, first); changed();
+      s.drawPlan = PM.standardPlan(s.totalRounds, active, first); s.drawPlanStandard = true; changed();
     };
     if ($('p-clear')) $('p-clear').onclick = function () {
       if (!confirm('Remove the draw plan? You will choose the method before each draw again.')) return;
-      delete s.drawPlan; draft.planNote = ''; changed();
+      delete s.drawPlan; delete s.drawPlanStandard; draft.planNote = ''; changed();
     };
     if ($('p-add')) $('p-add').onclick = function () {
       var steps = current(), from = steps[steps.length - 1].from + 1;
@@ -2795,7 +2827,11 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
       inp.onchange = function () { var steps = current(); steps[+this.dataset.pf].from = parseInt(this.value, 10) || 0; setPlan(steps); };
     });
     main.querySelectorAll('[data-pm]').forEach(function (sel) {
-      sel.onchange = function () { var steps = current(), stp = steps[+this.dataset.pm]; stp.method = this.value; setPlan(steps); };
+      sel.onchange = function () {
+        // Round 1's style can change without making a standard plan the director's own.
+        if (+this.dataset.pm === 0 && s.drawPlanStandard === true) { s.drawPlan = current(); s.drawPlan[0].method = this.value; changed(); return; }
+        var steps = current(), stp = steps[+this.dataset.pm]; stp.method = this.value; setPlan(steps);
+      };
     });
     main.querySelectorAll('[data-pg]').forEach(function (inp) {
       inp.onchange = function () {

@@ -50,6 +50,10 @@ up to 500 players and 60-player, 59-round events.
 
 ## Versions
 
+- **1.6.1**: fixes. The standard draw plan now updates itself when the total rounds or the number of players change
+  (before, a plan chosen before all players were entered could allow avoidable rematches, and lowering the total rounds
+  in the Gibsonization box could lose the King of the Hill rounds). Pasting "Ann Lee 1650" now reads 1650 as the rating.
+  Event files with draw plan steps out of order are refused.
 - **1.6**: standings show how far each player moved since the previous round (▲2 up two places, ▼1 down one, – same), on the Standings tab, the projector and printed standings.
 - **1.5**: draw plan: set the method for every round at the start (or use the standard plan: Australian, then
   King of the Hill for the last rounds, with a fresh start part-way in small divisions), and PairMaster picks it each round. Also: half a win on its own now shows as ½ (not 0½).
