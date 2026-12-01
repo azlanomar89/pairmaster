@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-kM+BHrNKLlB3bayq2t8WaEASMS4a9/nHBw47zmiuxkY='; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-qiAfPntCj5sXepYfh9TwnpfGdoNDc6QTXzGnJMi43uU='; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
 <title>PairMaster</title>
 <style>
 :root {
@@ -130,12 +130,23 @@ body.practicing .topbar { box-shadow: inset 0 -4px 0 #f0a020; }
 .share-grid img { width: 100%; height: auto; border: 1px solid #ccd5d0; border-radius: 6px; display: block; }
 .share-grid figcaption { font-size: 11px; color: #555; margin-top: 4px; word-break: break-all; }
 body.board .board-playoff { margin: 0 0 18px; font-size: 30px; font-weight: 700; color: var(--ink); background: #ffd66b33; border-left: 8px solid #ffd66b; padding: 12px 18px; border-radius: 8px; }
+.card.setup { border-left: 6px solid var(--accent); }
+/* 1.7 final results */
+.card.final { border-left: 6px solid #ffd66b; }
+.card.final h3 { margin: 14px 0 6px; }
+.final-champion { font-size: 22px; font-weight: 700; margin: 4px 0 10px; }
+.readout { position: fixed; inset: 0; z-index: 50; overflow: auto; background: var(--bg); color: var(--ink); padding: 28px 40px; }
+.readout h1 { font-size: 28px; margin: 0 0 18px; color: var(--muted); font-weight: 600; }
+.readout p { font-size: 30px; line-height: 1.35; margin: 0 0 18px; }
+.readout .readout-last { font-size: 38px; font-weight: 700; color: var(--accent); }
+#readout-close { position: fixed; top: 14px; right: 16px; }
+@media (max-width: 760px) { .readout { padding: 20px 16px; } .readout p { font-size: 22px; } .readout .readout-last { font-size: 26px; } }
 
 </style>
 </head>
 <body>
 <header class="topbar no-print">
-  <div class="brand">PairMaster <span class="version">1.6.1</span></div>
+  <div class="brand">PairMaster <span class="version">1.7</span></div>
   <div class="event" id="event-label"></div>
   <div class="spacer"></div>
   <span class="saved" id="saved-label"></span>
@@ -400,6 +411,8 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
         typeof t.date !== 'string' || (t.rankMethod !== 'M' && t.rankMethod !== 'A')) return false;
     var whole = function (v) { return v === undefined || Number.isInteger(v); };
     if (!whole(t.forfeitMargin) || !whole(t.byeSpread) || !whole(t.spreadCap)) return false;
+    if (t.fileBase !== undefined && !(typeof t.fileBase === 'string' && /^[A-Z0-9_-]{1,8}$/.test(t.fileBase))) return false;
+    if (t.setupAsked !== undefined && t.setupAsked !== true) return false;
     return t.sections.every(function (s) {
       if (!s || typeof s.name !== 'string' || !Array.isArray(s.players)) return false;
       // Division settings end up in the page: only plain counts, known words and text are allowed.
@@ -734,6 +747,32 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
   PM.touFileName = function (title) {
     var base = String(title || 'TOURNEY').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
     return (base || 'TOURNEY') + '.TOU';
+  };
+
+  // File names (1.6.2). The event's file name (up to 8 characters) is t.fileBase, else the name saved by an earlier
+  // version, else from the title. A hand save suggests it cut to fit with the round at the end, still 8 characters
+  // (NEWTOU04), as every ratings officer accepts; the automatic copies in "PairMaster backups" are NEWTOURN-R04.
+  PM.cleanFileName = function (name) { return String(name || '').toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 8); };
+  PM.saveBase = function (t) {
+    return PM.cleanFileName(t.fileBase) || PM.cleanFileName(t.lastSavedName) || PM.touFileName(t.title).replace(/\.TOU$/, '');
+  };
+  PM.roundSaveName = function (base, round) {
+    base = base || 'TOURNEY';
+    if (!(round > 0)) return base.slice(0, 8);
+    var rr = (round < 10 ? '0' : '') + round;
+    return base.slice(0, 8 - rr.length) + rr;
+  };
+  // The event name inside a saved file name: a backup's -R04, or the round digits at the end, are taken off.
+  PM.baseFromName = function (name, round) {
+    name = String(name || '');
+    var m = /^(.*)-R\d+$/.exec(name);
+    if (m) return m[1];
+    var rr = (round < 10 ? '0' : '') + round;
+    if (round > 0 && name.length > rr.length - 1 && name.slice(-rr.length) === rr) return name.slice(0, -rr.length);
+    return name;
+  };
+  PM.latestRoundDrawn = function (t) {
+    return t.sections.reduce(function (m, s) { return Math.max(m, PM.roundsDrawn(s)); }, 0);
   };
 })(PM);
 
@@ -1543,7 +1582,7 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
 (function (PM) {
   'use strict';
   // Bookkeeping that is not part of the tournament: never undone, and a change to it alone is not a step.
-  var KEEP = { lastSavedName: true, lastBackupRounds: true };
+  var KEEP = { lastSavedName: true, lastBackupRounds: true, fileBase: true };
   function snapshot(t) {
     return JSON.stringify(t, function (k, v) { return KEEP[k] ? undefined : v; });
   }
@@ -1728,6 +1767,149 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
   };
 })(PM);
 
+// PairMaster — final results (1.7). When the last round of a division is finished (total rounds known and every
+// result of that round in), the champion, the prize places, the special prizes and everyone else in final order.
+// Always worked out from the scores (never stored), so a corrected score changes it at once.
+var PM = (typeof PM !== 'undefined') ? PM : {};
+
+(function (PM) {
+  'use strict';
+
+  function ordinal(n) { var s = ['th', 'st', 'nd', 'rd'], v = n % 100; return n + (s[(v - 20) % 10] || s[v] || s[0]); }
+  function signed(v) { return v > 0 ? '+' + v : String(v); }
+  function winsText(w) { return PM.fmtWins(w) + (w === 1 ? ' win' : ' wins'); }
+  PM.ordinal = ordinal;
+
+  // Finished: the last round (or a later one, when the event ran over) is complete and no further round is drawn.
+  PM.divisionFinished = function (sec) {
+    var done = PM.roundsComplete(sec);
+    return sec.totalRounds > 0 && done >= sec.totalRounds && PM.roundsDrawn(sec) === done;
+  };
+
+  PM.prizePlaces = function (sec) {
+    var n = sec && sec.prizes;
+    return Number.isInteger(n) && n > 0 ? Math.min(50, n) : 3;
+  };
+
+  // name(p) gives the text for a player (plain, not HTML-escaped).
+  function specials(pz, sec, name) {
+    var out = [], ex = sec.prizeExtras || {}, val = function (v) { return pz.key === 'total' ? v + ' total' : signed(v); };
+    function games(label, rec, what) {
+      if (rec.games.length) out.push({ label: label, lines: rec.games.map(function (g) {
+        return name(g.idx) + ' (' + what(g) + ', ' + g.score + '–' + g.oppScore + ' v ' + name(g.opp) + ', round ' + g.round + ')';
+      }) });
+    }
+    function many(label, players, detail) {
+      if (players.length) out.push({ label: label, lines: players.map(function (p) { return name(p) + ' (' + detail + ')'; }) });
+    }
+    games('Highest win', pz.highWin, function (g) { return 'won by ' + (g.score - g.oppScore); });
+    games('Highest losing score', pz.highLoss, function (g) { return 'lost with ' + g.score; });
+    games('High game', pz.highGame, function (g) { return String(g.score); });
+    many('Best spread', pz.bestSpread.players, signed(pz.bestSpread.spread));
+    if (pz.highWord) out.push({ label: 'High word', lines: [pz.highWord.text + ' ' + pz.highWord.score] });
+    (pz.classes || []).forEach(function (c) { many('Best ' + c.klass, c.players, winsText(c.wins) + ', ' + val(c.value)); });
+    if (ex.tuff) many('Tuff luck', pz.tuffLuck.players, 'three closest losses total ' + pz.tuffLuck.total);
+    if (ex.lucky) many('Lucky stiff', pz.luckyStiff.players, 'three narrowest wins total ' + pz.luckyStiff.total);
+    if (ex.average) many('Highest average', pz.average.players, pz.average.avg + ' a game');
+    if (sec.useRatings === true && pz.upset && pz.upset.games.length) out.push({ label: 'Biggest upset', lines: pz.upset.games.map(function (g) {
+      return name(g.idx) + ' (' + g.rating + ') beat ' + name(g.opp) + ' (' + g.oppRating + ') ' + g.score + '–' + g.oppScore + ', round ' + g.round;
+    }) });
+    if (pz.roundsBest && pz.roundsBest.places.length) out.push({ label: 'Best in rounds ' + pz.roundsBest.from + '–' + pz.roundsBest.to,
+      lines: pz.roundsBest.places.map(function (x) { return name(x.idx) + ' (' + ordinal(x.place) + (x.tied ? ', tied' : '') + ': ' + winsText(x.wins) + ', ' + val(x.value) + ')'; }) });
+    return out;
+  }
+
+  // null when the division is not finished. name: optional, as for specials (default: display name).
+  PM.finalResults = function (t, sec, name) {
+    if (!PM.divisionFinished(sec)) return null;
+    name = name || function (p) { return PM.displayName(sec.players[p].name); };
+    var round = PM.roundsComplete(sec), ex = sec.prizeExtras || {};
+    var pz = PM.prizeList(t, sec, PM.prizePlaces(sec), round, { from: ex.from, to: ex.to });
+    var inPlaces = {}; pz.places.forEach(function (x) { inPlaces[x.idx] = true; });
+    var rest = PM.standings(t, sec, round).filter(function (r) { return !inPlaces[r.idx]; })
+      .map(function (r) { return { place: r.rank, idx: r.idx, wins: r.wins, value: r[pz.key] }; });
+    var ps = PM.playoffStatus ? PM.playoffStatus(sec) : null, stale = !!pz.playoffStale;
+    var pending = !!(ps && !stale && !ps.done);
+    if (pending) pz.places.forEach(function (x) { if (x.idx === ps.a || x.idx === ps.b) x.pending = true; });
+    var first = pz.places.filter(function (x) { return x.place === 1; });
+    var champion = pending || stale || first.length !== 1 ? null : first[0].idx;
+    return { round: round, key: pz.key, places: pz.places, specials: specials(pz, sec, name), rest: rest,
+      champion: champion, playoffPending: pending, playoffStale: stale };
+  };
+
+  // "1st", "2nd (tied)", or for a playoff finalist while the playoff is on, "Finalist (playoff to come)".
+  PM.finalPlaceLabel = function (x) {
+    return x.pending ? 'Finalist (playoff to come)' : ordinal(x.place) + (x.tied ? ' (tied)' : '');
+  };
+  function nameFor(t, sec, opts) {
+    return function (p) { return opts && opts.initials ? PM.privateName(sec.players[p].name) : PM.displayName(sec.players[p].name); };
+  }
+  function valueText(f, v) { return f.key === 'total' ? v + ' total' : signed(v); }
+  function roundsText(n) { return n + (n === 1 ? ' round' : ' rounds'); }
+  // Places grouped by place number, in order: [[place entries...], ...]
+  function groups(places) {
+    var out = [];
+    places.forEach(function (x) { var last = out[out.length - 1]; if (last && last[0].place === x.place) last.push(x); else out.push([x]); });
+    return out;
+  }
+  function andList(names) { return names.length < 2 ? names.join('') : names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1]; }
+  function playoffNote(t, sec, name) {
+    var s = PM.playoffSummary ? PM.playoffSummary(t, sec, name) : '';
+    return '1st and 2nd still to be decided – ' + (s || 'the playoff final is in progress');
+  }
+  function championLine(t, sec, f, name) {
+    if (f.playoffPending) return playoffNote(t, sec, name);
+    if (f.playoffStale) return '1st and 2nd: the playoff final no longer matches the standings – check it before announcing';
+    var g = groups(f.places)[0] || [];
+    if (f.champion === null) return '1st, tied: ' + andList(g.map(function (x) { return name(x.idx); }));
+    var c = g[0];
+    return 'Champion: ' + name(c.idx) + ' (' + winsText(c.wins) + ', ' + valueText(f, c.value) + ')';
+  }
+
+  // The champion line ("Champion: …", "1st, tied: …" or the playoff note), plain text; '' when not finished.
+  PM.finalHeadline = function (t, sec, opts) {
+    var name = nameFor(t, sec, opts), f = PM.finalResults(t, sec, name);
+    return f ? championLine(t, sec, f, name) : '';
+  };
+
+  // Lines to read out at the prize-giving: special prizes, then places from the last prize up to 1st.
+  PM.readOutLines = function (t, sec, opts) {
+    var name = nameFor(t, sec, opts), f = PM.finalResults(t, sec, name);
+    if (!f) return [];
+    var out = [], finalists = {};
+    if (f.playoffPending) { var ps = PM.playoffStatus(sec); finalists[ps.a] = finalists[ps.b] = true; }
+    f.specials.forEach(function (sp) { out.push(sp.label + ': ' + sp.lines.join('; ')); });
+    groups(f.places).reverse().forEach(function (g) {
+      var list = g.filter(function (x) { return !finalists[x.idx]; });
+      if (!list.length) return;
+      var head = ordinal(g[0].place) + (g.length > 1 ? ', tied' : '');
+      if (g[0].place === 1 && f.champion !== null) head = '1st – Champion';
+      out.push(head + ': ' + andList(list.map(function (x) { return name(x.idx); })) + ' – ' + winsText(g[0].wins) + ', ' + valueText(f, g[0].value));
+    });
+    if (f.playoffPending || f.playoffStale) out.push(championLine(t, sec, f, name));
+    return out;
+  };
+
+  // The whole announcement as text, for a message: prize places, special prizes, then everyone else.
+  PM.finalText = function (t, si, opts) {
+    var sec = t.sections[si], name = nameFor(t, sec, opts), f = PM.finalResults(t, sec, name);
+    if (!f) return '';
+    var out = [t.title, 'Division ' + sec.name + ' – Final results after ' + roundsText(f.round), championLine(t, sec, f, name), '', 'Prize places'];
+    f.places.forEach(function (x) {
+      out.push(PM.finalPlaceLabel(x) + ' ' + name(x.idx) + ' – ' + winsText(x.wins) + ', ' + valueText(f, x.value));
+    });
+    if (f.specials.length) {
+      out.push('', 'Special prizes');
+      f.specials.forEach(function (sp) { out.push(sp.label + ': ' + sp.lines.join('; ')); });
+    }
+    if (f.rest.length) {
+      out.push('', 'Final standings');
+      f.rest.forEach(function (r) { out.push(r.place + '. ' + name(r.idx) + ' – ' + winsText(r.wins) + ', ' + valueText(f, r.value)); });
+    }
+    return out.join('\n') + '\n';
+  };
+})(PM);
+
 // PairMaster — event file (.pairmaster): the whole tournament, including what a .TOU file can't hold
 // (schools, the same-school option, classes, prize places, total rounds, Gibsonization, forfeits).
 // The .TOU stays the file for AuPair and the ratings officer.
@@ -1738,7 +1920,7 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
   var FORMAT = 'PairMaster event', FORMAT_VERSION = 1;
   var SKIP = { lastSavedName: true, lastBackupRounds: true };
 
-  PM.APP_VERSION = '1.6.1'; // filled in by build.py
+  PM.APP_VERSION = '1.7'; // filled in by build.py
 
   PM.writeEvent = function (t) {
     var copy = JSON.parse(JSON.stringify(t, function (k, v) { return SKIP[k] ? undefined : v; }));
@@ -1921,6 +2103,11 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
     var done = PM.roundsComplete(sec), drawn = PM.roundsDrawn(sec), key = t.rankMethod === 'A' ? 'total' : 'spread';
     var base = { title: t.title, stamp: 'Made by PairMaster' + (opts.when ? ' at ' + opts.when : '') + (t.date ? ' · ' + t.date : ''), key: key };
     var div = 'Division ' + sec.name + ' – ', pages = [];
+    // 1.7: a finished division starts with its final results (prize places), then the usual pages for everyone.
+    var fin = PM.finalResults ? PM.finalResults(t, sec, name) : null;
+    if (fin) pages = pages.concat(paginate('final', div + 'Final results after ' + fin.round + (fin.round === 1 ? ' round' : ' rounds'), fin.places.map(function (x) {
+      return { rank: x.pending ? 'F' : x.place + (x.tied ? '=' : ''), name: name(x.idx), note: note(x.idx), wins: x.wins, value: x.value };
+    }), { title: base.title, stamp: base.stamp, key: key, footnote: PM.finalHeadline(t, sec, opts) }));
     if (done >= 1) {
       var ps = PM.playoffStatus ? PM.playoffStatus(sec) : null, foot = '';
       if (ps && ps.done && !PM.playoffStale(t, sec)) foot = 'Playoff final: ' + name(ps.winner) + ' beat ' + name(ps.loser) + ' ' +
@@ -1958,7 +2145,8 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
     PM.sharePages(t, si, opts).forEach(function (p) {
       if (p.heading !== last) { out.push('', p.title, p.heading); last = p.heading; }
       p.rows.forEach(function (r) {
-        if (p.kind === 'standings') out.push(r.rank + '. ' + r.name + ' – ' + wins(r.wins) + ' wins, ' + (p.key === 'total' ? r.value : signed(r.value)));
+        if (p.kind === 'final') out.push(r.rank + ' ' + r.name + ' – ' + wins(r.wins) + (r.wins === 1 ? ' win, ' : ' wins, ') + (p.key === 'total' ? r.value : signed(r.value)));
+        else if (p.kind === 'standings') out.push(r.rank + '. ' + r.name + ' – ' + wins(r.wins) + ' wins, ' + (p.key === 'total' ? r.value : signed(r.value)));
         else if (r.b === undefined) out.push(r.a + ': ' + r.label);
         else if (p.kind === 'results') out.push((r.table ? 'T' + r.table + ' ' : '') + r.a + ' ' + (r.aScore || '–') + '–' + (r.bScore || '–') + ' ' + r.b);
         else out.push((r.table ? 'T' + r.table + ' ' : '') + r.a + (r.aFirst ? '*' : '') + ' v ' + r.b + (r.bFirst ? '*' : ''));
@@ -1977,7 +2165,7 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
   var $ = function (id) { return document.getElementById(id); };
   var st = { t: null, sec: 0, round: 1, tab: 'players', printWhat: 'pairings', printSecs: 'all', standRound: null, printRound: null, printWithStandings: true };
   var undoLog = PM.makeUndo(60);
-  var draft = { method: 'australian', firstRound: 'q13', freshStart: 1, gibUntick: {}, gibChoice: {}, planOverride: {}, planNote: '' };
+  var draft = { method: 'australian', firstRound: 'q13', freshStart: 1, gibUntick: {}, gibChoice: {}, planOverride: {}, planNote: '', finalSeen: {} };
 
   function esc(s) {
     return String(s).replace(/[&<>"']/g, function (c) {
@@ -2020,6 +2208,17 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
   }
 
   // ---------- automatic backup: when a round finishes, save into the chosen folder without asking ----------
+  // Writes NEWTOURN-R04.TOU and .pairmaster (the last finished round) into "PairMaster backups"; returns the name.
+  async function writeRoundBackup(dir) {
+    var round = st.t.sections.reduce(function (m, s) { return Math.max(m, PM.roundsComplete(s)); }, 0);
+    var copies = PM.backupFileNames(PM.saveBase(st.t), round);
+    var sub = await dir.getDirectoryHandle('PairMaster backups', { create: true });
+    var copy = [[copies[0], PM.writeTou(st.t)], [copies[1], PM.writeEvent(st.t)]];
+    for (var j = 0; j < copy.length; j++) {
+      var w = await (await sub.getFileHandle(copy[j][0], { create: true })).createWritable(); await w.write(copy[j][1]); await w.close();
+    }
+    return copies[0].replace(/\.TOU$/, '');
+  }
   var backingUp = false;
   async function autoBackup() {
     var done = totalComplete();
@@ -2029,22 +2228,12 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
       if (!folder) folder = await idb('get');
       // Only when the browser already allows it: asking for permission needs a click, so then the reminder stays.
       if (!folder || (await folder.queryPermission({ mode: 'readwrite' })) !== 'granted') return;
-      var name = st.t.lastSavedName || PM.touFileName(st.t.title).replace(/\.TOU$/, '');
-      var round = st.t.sections.reduce(function (m, s) { return Math.max(m, PM.roundsComplete(s)); }, 0);
-      var tou = PM.writeTou(st.t), ev = PM.writeEvent(st.t), copies = PM.backupFileNames(name, round);
-      var sub = await folder.getDirectoryHandle('PairMaster backups', { create: true });
-      var files = [[name + '.TOU', tou], [name + '.pairmaster', ev]];
-      for (var i = 0; i < files.length; i++) {
-        var w = await (await folder.getFileHandle(files[i][0], { create: true })).createWritable(); await w.write(files[i][1]); await w.close();
-      }
-      var copy = [[copies[0], tou], [copies[1], ev]];
-      for (var j = 0; j < copy.length; j++) {
-        var w2 = await (await sub.getFileHandle(copy[j][0], { create: true })).createWritable(); await w2.write(copy[j][1]); await w2.close();
-      }
-      st.t.lastSavedName = name; st.t.lastBackupRounds = done;
+      // Only the numbered copy in "PairMaster backups"; the main folder holds what the director saves by hand.
+      var copy = await writeRoundBackup(folder);
+      st.t.lastBackupRounds = done;
       localStorage.setItem(STORE_KEY, JSON.stringify({ t: st.t, sec: st.sec, round: st.round, tab: st.tab }));
       renderBanner();
-      flash('Round ' + round + ' finished: saved ' + name + '.TOU and a copy in "PairMaster backups" ✓');
+      flash('Round finished: a copy is saved in "PairMaster backups" as ' + copy + ' ✓');
     } catch (e) { /* the yellow reminder stays, so nothing is lost */ }
     finally { backingUp = false; }
   }
@@ -2172,9 +2361,12 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
   async function saveTou() {
     var dir = null;
     if (canFolder) { dir = await usableFolder(); if (!dir) return; } // ask for the folder first, while the click still counts
-    var name = prompt('File name for the .TOU file (8 characters at most, no spaces):', st.t.lastSavedName || PM.touFileName(st.t.title));
+    // Suggested: the event name with the latest round drawn, 8 characters (NEWTOU04), safe to send for ratings.
+    var latest = PM.latestRoundDrawn(st.t), suggest = PM.roundSaveName(PM.saveBase(st.t), latest);
+    var name = prompt('File name for the .TOU file (8 characters at most, no spaces). The number at the end is the round:', suggest);
     if (!name) return;
     name = name.toUpperCase().replace(/\.TOU$/, '').replace(/[^A-Z0-9_-]/g, '').slice(0, 8) || 'TOURNEY';
+    var base = PM.cleanFileName(name === suggest ? PM.saveBase(st.t) : (PM.baseFromName(name, latest) || name)) || PM.saveBase(st.t);
     var file = name + '.TOU';
     // The .TOU is for AuPair and the ratings officer; the event file next to it keeps everything else.
     var files = [[file, PM.writeTou(st.t)], [name + '.pairmaster', PM.writeEvent(st.t)]];
@@ -2183,8 +2375,10 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
       try { await dir.getFileHandle(file); exists = true; } catch (e) { /* new file */ }
       if (exists && name !== st.t.lastSavedName && !confirm(file + ' already exists in ' + dir.name + '. Replace it?')) return;
       if (!(await writeFiles(dir, files))) return;
+      // A finished round whose automatic copy could not be made (no permission at the time): make it now.
+      if (totalComplete() > (st.t.lastBackupRounds || 0)) { st.t.fileBase = base; try { await writeRoundBackup(dir); } catch (e) { /* the main files are saved */ } }
     } else files.forEach(function (f) { download(f[1], f[0]); });
-    st.t.lastSavedName = name;
+    st.t.lastSavedName = name; st.t.fileBase = base;
     st.t.lastBackupRounds = totalComplete();
     save(); renderBanner();
     flash('Saved ' + file + ' and ' + name + '.pairmaster' + (dir ? ' in ' + dir.name : '') + ' ✓');
@@ -2211,7 +2405,10 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
       var t = PM.parseEvent(text);
       if (!confirm('Open ' + fname + '? The tournament on screen will be replaced.')) return;
       t.lastBackupRounds = t.sections.reduce(function (n, s) { return n + PM.roundsComplete(s); }, 0);
-      t.lastSavedName = fname.toUpperCase().replace(/\.PAIRMASTER$/, '').replace(/[^A-Z0-9_-]/g, '').slice(0, 8);
+      t.setupAsked = true;
+      var stem = fname.toUpperCase().replace(/\.PAIRMASTER$/, '').replace(/[^A-Z0-9_-]/g, '');
+      t.lastSavedName = stem.slice(0, 8);
+      if (!t.fileBase) t.fileBase = (PM.baseFromName(stem, PM.latestRoundDrawn(t)) || PM.saveBase(t)).slice(0, 8);
       st.t = t; st.sec = 0; st.round = defaultRound(t.sections[0]); st.tab = 'round'; changed();
     } catch (e) { alert('Could not open ' + fname + ': ' + e.message); }
   }
@@ -2226,7 +2423,10 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
         ? '\n\nThis file has ' + warn.length + ' problem' + (warn.length === 1 ? '' : 's') + ' (affected games will show "Needs an opponent"):\n• ' +
           warn.slice(0, 8).join('\n• ') + (warn.length > 8 ? '\n• …and ' + (warn.length - 8) + ' more' : '') : ''))) return;
       t.lastBackupRounds = t.sections.reduce(function (n, s) { return n + PM.roundsComplete(s); }, 0);
-      t.lastSavedName = fname.toUpperCase().replace(/\.TOU$/, '').slice(0, 8);
+      t.setupAsked = true;
+      var touStem = fname.toUpperCase().replace(/\.TOU$/, '').replace(/[^A-Z0-9_-]/g, '');
+      t.lastSavedName = touStem.slice(0, 8);
+      t.fileBase = (PM.baseFromName(touStem, PM.latestRoundDrawn(t)) || PM.saveBase(t)).slice(0, 8);
       PM.carrySchools(st.t, t);
       st.t = t; st.sec = 0; st.round = defaultRound(t.sections[0]); st.tab = 'round'; changed();
     } catch (e) { alert('Could not open ' + fname + ': ' + e.message); }
@@ -2268,11 +2468,96 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
       return;
     }
     b.className = 'banner no-print';
-    if (done > 0 && done !== (st.t.lastBackupRounds || 0)) {
-      b.hidden = false;
-      b.innerHTML = 'A round has finished since your last save. <button id="banner-save" class="small">Save now</button>';
-      $('banner-save').onclick = saveTou;
-    } else b.hidden = true;
+    var parts = [], fin = finishedUnseen();
+    if (done > 0 && done !== (st.t.lastBackupRounds || 0)) parts.push('A round has finished since your last save. <button id="banner-save" class="small">Save now</button>');
+    if (fin >= 0) parts.push('Division ' + esc(st.t.sections[fin].name) + ' is finished. <button id="banner-final" class="small primary">Final results</button>');
+    b.hidden = !parts.length;
+    b.innerHTML = parts.join(' &nbsp; ');
+    if ($('banner-save')) $('banner-save').onclick = saveTou;
+    if ($('banner-final')) $('banner-final').onclick = function () { openFinal(fin); };
+  }
+  // ---------- final results (1.7) ----------
+  // Which divisions' final results the director has seen, for the tournament on screen only (by division name):
+  // a new tournament, an opened file or the practice event starts afresh.
+  function seenFinal() {
+    if (draft.finalSeenFor !== st.t) { draft.finalSeen = {}; draft.finalSeenFor = st.t; }
+    return draft.finalSeen;
+  }
+  function finishedUnseen() {
+    for (var i = 0; i < st.t.sections.length; i++) if (PM.divisionFinished(st.t.sections[i]) && !seenFinal()[st.t.sections[i].name]) return i;
+    return -1;
+  }
+  function openFinal(si) {
+    seenFinal()[st.t.sections[si].name] = true; st.sec = si; st.tab = 'standings'; st.standRound = null; changed();
+  }
+  function finalCard(s, si) {
+    var f = PM.finalResults(st.t, s);
+    if (!f) return '';
+    seenFinal()[s.name] = true;
+    return '<div class="card final" id="final-card"><h2>Division ' + esc(s.name) + ' – Final results <span class="hint">(after ' + f.round + ' round' + (f.round === 1 ? '' : 's') + ')</span></h2>' +
+      '<p class="final-champion">' + esc(PM.finalHeadline(st.t, s)) + '</p>' +
+      '<div class="row"><button id="fr-read" class="primary">Read out</button><button id="fr-copy">Copy as text</button>' +
+      '<button id="fr-share">Share images</button><button id="fr-print">Print</button></div>' + finalBody(s, f) + '</div>';
+  }
+  // The prize places, special prizes and everyone else (card and print).
+  function finalBody(s, f) {
+    var val = function (v) { return f.key === 'total' ? String(v) : fmtSigned(v); }, valHead = f.key === 'total' ? 'Total' : 'Spread';
+    var h = '<h3>Prize places</h3><table><thead><tr><th>Place</th><th>Player</th><th class="num">Wins</th><th class="num">' + valHead + '</th></tr></thead><tbody>';
+    f.places.forEach(function (x) {
+      h += '<tr><td>' + esc(PM.finalPlaceLabel(x)) + (x.playoff ? ' (playoff)' : '') + '</td><td><b>' + nm(s, x.idx) + '</b></td><td class="num">' +
+        fmtWins(x.wins) + '</td><td class="num">' + val(x.value) + '</td></tr>';
+    });
+    h += '</tbody></table>';
+    if (f.specials.length) {
+      h += '<h3>Special prizes</h3><table><tbody>';
+      f.specials.forEach(function (sp) { h += '<tr><td>' + esc(sp.label) + '</td><td>' + sp.lines.map(esc).join('<br>') + '</td></tr>'; });
+      h += '</tbody></table>';
+    }
+    if (f.rest.length) {
+      h += '<h3>Full final standings</h3><table><thead><tr><th class="num">Place</th><th>Player</th><th class="num">Wins</th><th class="num">' + valHead + '</th></tr></thead><tbody>';
+      f.rest.forEach(function (r) {
+        h += '<tr><td class="num">' + r.place + '</td><td>' + nm(s, r.idx) + (s.players[r.idx].missing ? ' <span class="hint">(missing)</span>' : '') +
+          '</td><td class="num">' + fmtWins(r.wins) + '</td><td class="num">' + val(r.value) + '</td></tr>';
+      });
+      h += '</tbody></table>';
+    }
+    return h;
+  }
+  function finalPrint(s) {
+    var f = PM.finalResults(st.t, s);
+    var h = '<h1>' + esc(s.name) + ' – Final results</h1><h2>' + esc(st.t.title) + ' · ' + esc(st.t.date) + '</h2>';
+    if (!f) return h + '<p>Division ' + esc(s.name) + ' is not finished yet' + (s.totalRounds > 0 ? ' (round ' + PM.roundsComplete(s) + ' of ' + s.totalRounds + ' finished)' : ' – enter its total rounds on the Players tab') + '.</p>';
+    return h + '<p class="final-champion">' + esc(PM.finalHeadline(st.t, s)) + ' · after ' + f.round + ' round' + (f.round === 1 ? '' : 's') + '</p>' + finalBody(s, f);
+  }
+  function bindFinal(s, si) {
+    if (!$('final-card')) return;
+    renderBanner(); // the card has been seen: the "is finished" bar goes
+    $('fr-read').onclick = function () { readOut(s); };
+    $('fr-copy').onclick = function () {
+      var text = PM.finalText(st.t, si, {});
+      var fallback = function () {
+        var ta = document.createElement('textarea'); ta.value = text; ta.rows = 12; ta.style.width = '100%';
+        $('final-card').appendChild(ta); ta.select();
+        flash('Select all and copy the text below the final results');
+      };
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(function () { flash('Final results copied'); }, fallback);
+      else fallback();
+    };
+    $('fr-share').onclick = function () { st.tab = 'print'; st.printWhat = 'share'; st.printSecs = 'one'; changed(); };
+    $('fr-print').onclick = function () { st.tab = 'print'; st.printWhat = 'final'; st.printSecs = 'one'; changed(); };
+  }
+  function readOut(s) {
+    var lines = PM.readOutLines(st.t, s), old = $('readout');
+    if (old) old.remove();
+    var d = document.createElement('div');
+    d.id = 'readout'; d.className = 'readout no-print';
+    d.innerHTML = '<button id="readout-close" class="small">Close</button><h1>' + esc(st.t.title) + ' – Division ' + esc(s.name) + '</h1>' +
+      lines.map(function (l, i) { return '<p class="' + (i === lines.length - 1 ? 'readout-last' : '') + '">' + esc(l) + '</p>'; }).join('');
+    document.body.appendChild(d);
+    var close = function () { d.remove(); document.removeEventListener('keydown', esc1); };
+    var esc1 = function (e) { if (e.key === 'Escape') close(); };
+    $('readout-close').onclick = close;
+    document.addEventListener('keydown', esc1);
   }
   function renderChrome() {
     $('event-label').textContent = st.t.title + (st.t.date ? ' · ' + st.t.date : '');
@@ -2288,7 +2573,8 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
     $('add-sec').onclick = function () {
       var n = prompt('Name of the new division (e.g. B, ADVANCED, INTERMEDIATE):');
       if (!n) return;
-      PM.addSection(st.t, n.trim().toUpperCase().slice(0, 20));
+      var ns = PM.addSection(st.t, n.trim().toUpperCase().slice(0, 20)), first = st.t.sections[0];
+      if (first !== ns) { if (first.totalRounds) ns.totalRounds = first.totalRounds; if (first.prizes) ns.prizes = first.prizes; }
       st.sec = st.t.sections.length - 1; st.tab = 'players'; changed();
     };
     renderBanner();
@@ -2308,13 +2594,37 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
   }
 
   // ---------- players ----------
+  // ---------- the question at the start: total rounds and prize places (1.7) ----------
+  function showSetup() {
+    return !practice && st.t.setupAsked !== true && st.t.sections.every(function (x) { return PM.roundsDrawn(x) === 0; });
+  }
+  function setupPanel() {
+    if (!showSetup()) return '';
+    return '<div class="card setup" id="setup-panel"><h2>Before you start</h2>' +
+      '<div class="row"><label>How many rounds will this tournament have?</label><input id="su-rounds" type="number" min="1" style="width:70px"></div>' +
+      '<div class="row"><label>How many places get prizes? <span class="hint">(optional)</span></label><input id="su-prizes" type="number" min="1" max="50" style="width:70px"></div>' +
+      '<p class="hint">PairMaster uses these for the draw plan, Gibsonization, the prize list and the final results when the last round is finished. You can change them later on this tab.</p>' +
+      '<div class="row"><button id="su-done" class="primary">Done</button><button id="su-skip">Skip – I\'ll set these later</button></div></div>';
+  }
+  function bindSetup() {
+    if (!$('setup-panel')) return;
+    $('su-done').onclick = function () {
+      var r = parseInt($('su-rounds').value, 10), pz = parseInt($('su-prizes').value, 10);
+      st.t.sections.forEach(function (x) {
+        if (r > 0) setTotalRoundsQuiet(x, r);
+        if (pz > 0) x.prizes = Math.min(50, pz);
+      });
+      st.t.setupAsked = true; changed();
+    };
+    $('su-skip').onclick = function () { st.t.setupAsked = true; changed(); };
+  }
   function renderPlayers(main) {
     var s = sec(), started = PM.hasGames(s);
     var otherSecs = st.t.sections.map(function (x, i) { return i; }).filter(function (i) { return i !== st.sec; });
     var schools = s.avoidSameSchool === true;
     var classes = s.useClasses === true, ratings = s.useRatings === true;
     var noSchool = schools ? s.players.filter(function (pl) { return !String(pl.school || '').trim(); }).length : 0;
-    var h = '<div class="card"><h2>Tournament</h2><div class="row">' +
+    var h = setupPanel() + '<div class="card"><h2>Tournament</h2><div class="row">' +
       '<label>Date</label><input type="date" id="t-date" value="' + dmyToIso(st.t.date) + '">' +
       '<label>Title</label><input id="t-title" size="34" value="' + esc(st.t.title) + '">' +
       '<label>Rank ties by</label><select id="t-rank"><option value="M"' + (st.t.rankMethod === 'M' ? ' selected' : '') +
@@ -2332,6 +2642,10 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
       'a designated loss as 0 and has no spread cap.</p></details></div>';
     h += '<div class="card"><h2>Division ' + esc(s.name) + ' – ' + s.players.length + ' players</h2>' +
       '<div class="row"><label>Division name</label><input id="s-name" size="16" value="' + esc(s.name) + '">' +
+      '<label title="The whole event: for a 13-round event enter 13. Also used by the draw plan and Gibsonization.">Total rounds</label>' +
+      '<input id="s-rounds" type="number" min="1" style="width:64px" value="' + (s.totalRounds || '') + '">' +
+      '<label title="How many places get prizes. Also used by Gibsonization and the prize list.">Prize places <span class="hint">(optional)</span></label>' +
+      '<input id="s-prizes" type="number" min="1" max="50" style="width:64px" value="' + (s.prizes || '') + '">' +
       '<button id="s-sort" class="small">Sort A–Z</button>' +
       (st.t.sections.length > 1 && !started ? '<button id="s-del" class="small danger">Delete division</button>' : '') + '</div>' +
       '<div class="row"><label><input type="checkbox" id="s-school"' + (schools ? ' checked' : '') + '> Avoid pairing players from the same school or club</label>' +
@@ -2379,6 +2693,9 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
     $('t-bye').onchange = function () { var n = whole(this.value, 0, 999); if (n === undefined || n === 1) delete st.t.byeSpread; else st.t.byeSpread = n; changed(); };
     $('t-cap').onchange = function () { var n = whole(this.value, 1, 999); if (n === undefined) delete st.t.spreadCap; else st.t.spreadCap = n; changed(); };
     $('s-name').onchange = function () { s.name = this.value.trim().toUpperCase().slice(0, 20) || s.name; changed(); };
+    $('s-rounds').onchange = function () { setTotalRounds(s, this.value); };
+    $('s-prizes').onchange = function () { var n = parseInt(this.value, 10); if (n > 0) s.prizes = Math.min(50, n); else delete s.prizes; changed(); };
+    bindSetup();
     $('s-sort').onclick = function () {
       var order = s.players.map(function (x, i) { return i; });
       order.sort(function (a, b) { return PM.displayName(s.players[a].name).localeCompare(PM.displayName(s.players[b].name)); });
@@ -2626,14 +2943,16 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
     var nx = applyPlan(s);
     var nextR = PM.nextRoundFor(s, draft.method);
     var opts = '';
-    for (var i = 1; i <= Math.max(drawn, 1); i++) opts += '<option value="' + i + '"' + (i === r ? ' selected' : '') + '>Round ' + i + '</option>';
+    var ofR = function (n) { return s.totalRounds > 0 && n <= s.totalRounds ? ' of ' + s.totalRounds : ''; };
+    for (var i = 1; i <= Math.max(drawn, 1); i++) opts += '<option value="' + i + '"' + (i === r ? ' selected' : '') + '>Round ' + i + ofR(i) + '</option>';
     var hasRes = complete > 0;
     var methodOpts = PM.METHODS.map(function (m) { return '<option value="' + m.id + '"' + (m.id === draft.method ? ' selected' : '') + '>' + m.label + '</option>'; }).join('');
     var firstOpts = PM.FIRST_ROUND.map(function (m) { return '<option value="' + m.id + '"' + (m.id === draft.firstRound ? ' selected' : '') + '>' + m.label + '</option>'; }).join('');
     var missing = s.players.filter(function (pl) { return pl.missing; }).map(function (pl) { return esc(PM.displayName(pl.name)); });
 
     var h = '<div class="card"><h2>Draw – Division ' + esc(s.name) + '</h2>' +
-      '<p class="hint">' + complete + ' round' + (complete === 1 ? '' : 's') + ' complete, ' + drawn + ' drawn.</p>' +
+      '<p class="hint">' + complete + ' round' + (complete === 1 ? '' : 's') + ' complete, ' + drawn + ' drawn' +
+      (s.totalRounds > 0 ? ', ' + s.totalRounds + ' in all.' : '. Enter the total rounds on the Players tab to get the final results when the event ends.') + '</p>' +
       (nextR > drawn ? gibsonAlertBlock(s, nextR) : '') +
       planBlock(s) +
       '<div class="row"><label>Method</label><select id="d-method">' + methodOpts + '</select>' +
@@ -2648,7 +2967,8 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
       gibsonBlock(s, nextR) +
       (missing.length ? '<p class="pill warn">Marked missing (designated loss): ' + missing.join(', ') + '</p>' : '') +
       '<div class="row"><button id="d-go" class="' + (nextR <= drawn ? '' : 'primary') + '">' +
-      (draft.method === 'roundrobin' ? 'Draw round robin from round ' + nextR : (nextR <= drawn ? 'Redraw round ' : 'Draw round ') + nextR) +
+      (draft.method === 'roundrobin' ? 'Draw round robin from round ' + nextR : (nextR <= drawn ? 'Redraw round ' : 'Draw round ') + nextR + ofR(nextR) +
+        (s.totalRounds > 0 && nextR > s.totalRounds ? ' (after the last round)' : '')) +
       '</button>' + (nextR <= drawn ? '<span class="hint">Round ' + nextR + ' is drawn. Enter its scores, then draw round ' + (nextR + 1) + '.</span>' : '') +
       '</div></div>';
 
@@ -2784,7 +3104,8 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
 
   // Total rounds (from the plan box or the Gibson box). A standard plan follows by itself; the director's own plan
   // is tidied (steps past the last round removed) with a note to check it.
-  function setTotalRounds(s, value) {
+  function setTotalRounds(s, value) { setTotalRoundsQuiet(s, value); changed(); }
+  function setTotalRoundsQuiet(s, value) {
     var was = s.totalRounds || 0;
     s.totalRounds = Math.max(0, parseInt(value, 10) || 0);
     if (PM.validPlan(s.drawPlan) && s.drawPlanStandard !== true && s.totalRounds !== was) {
@@ -2793,7 +3114,6 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
       draft.planNote = r.problems.concat(['The total is now ' + (s.totalRounds || 'not set') + ' rounds: check the draw plan still fits (it was set by hand, so it is not changed by itself).']).join(' ');
       st.planOpen = true;
     }
-    changed();
   }
   function bindPlan(s) {
     if ($('plan-panel')) $('plan-panel').ontoggle = function () { st.planOpen = this.open; };
@@ -2985,10 +3305,12 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
     var upTo = st.standRound === null ? complete : Math.min(st.standRound, drawn);
     var opts = '';
     for (var i = 0; i <= drawn; i++) opts += '<option value="' + i + '"' + (i === upTo ? ' selected' : '') + '>After round ' + i + (i > complete ? ' (incomplete)' : '') + '</option>';
-    main.innerHTML = '<div class="card"><div class="row"><h2 style="margin:0">Standings – Division ' + esc(s.name) + '</h2><select id="st-pick">' + opts + '</select>' +
+    var showFinal = PM.divisionFinished(s) && upTo >= s.totalRounds;
+    main.innerHTML = (showFinal ? finalCard(s, st.sec) : '') + '<div class="card"><div class="row"><h2 style="margin:0">Standings – Division ' + esc(s.name) + '</h2><select id="st-pick">' + opts + '</select>' +
       '<span class="spacer"></span><button id="st-board" class="small" title="Opens large standings in a new window for the hall screen; they update as you enter scores">Projector view ↗</button></div>' +
       standingsTable(s, upTo) + highLines(s) + '</div>' + playoffCard(s);
     $('st-pick').onchange = function () { st.standRound = +this.value; render(); };
+    bindFinal(s, st.sec);
     bindPlayoff(s);
     $('st-board').onclick = function () { window.open(location.href.split('#')[0] + (practice ? '#scoreboard-practice' : '#scoreboard'), 'pairmaster-board'); };
   }
@@ -3269,6 +3591,7 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
       else if (st.printWhat === 'scorecards') out = scorecardsPrint(s, si);
       else if (st.printWhat === 'wallchart') out = wallChartPrint(s);
       else if (st.printWhat === 'prizes') out = prizesPrint(s);
+      else if (st.printWhat === 'final') out = finalPrint(s);
       else out = r && r > drawn ? notYet : standingsPrint(s, r || complete);
       return (n ? '<div class="page-break"></div>' : '') + out;
     }).join('');
@@ -3298,7 +3621,8 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
     var k = Math.min(1.35, Math.max(0.92, h / (twoLine ? 74 : 66))); // type scale
     var F = function (weight, px) { return weight + ' ' + Math.round(px * k) + 'px ' + FONT; };
     x.font = '600 28px ' + FONT; x.fillStyle = SHARE.muted; // column headings: still readable when a phone shrinks the image
-    var cols = pg.kind === 'standings' ? [['#', 104, 'right'], ['Player', 140, 'left'], ['Wins', 800, 'right'], [pg.key === 'total' ? 'Total' : 'Spread', 1024, 'right']]
+    var asTable = pg.kind === 'standings' || pg.kind === 'final';
+    var cols = asTable ? [['#', 104, 'right'], ['Player', 140, 'left'], ['Wins', 800, 'right'], [pg.key === 'total' ? 'Total' : 'Spread', 1024, 'right']]
       : pg.kind === 'empty' ? [] : [['Table', 56, 'left'], ['', 0, 'left']];
     cols.forEach(function (cl) { if (cl[0]) { x.textAlign = cl[2]; x.fillText(cl[0], cl[1], y0 - 14); } });
     x.textAlign = 'left';
@@ -3306,8 +3630,8 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
       var top = y0 + i * h, mid = top + h / 2 + Math.round(12 * k);
       if (i % 2 === 0) { x.fillStyle = SHARE.zebra; x.fillRect(40, top, W - 80, h); }
       x.fillStyle = SHARE.ink;
-      if (pg.kind === 'standings') {
-        x.font = F('700', 34); x.textAlign = 'right'; x.fillText(r.rank, 104, mid);
+      if (asTable) {
+        x.font = F('700', 34); x.textAlign = 'right'; x.fillText(String(r.rank), 104, mid);
         x.textAlign = 'left'; x.font = F('500', 34);
         if (r.note) {
           x.fillText(fit(x, r.name, 600), 140, top + Math.round(h * 0.47));
@@ -3351,9 +3675,9 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
     var o = shareOpts(), out = [];
     shareSecs().forEach(function (si) {
       PM.sharePages(st.t, si, o).forEach(function (pg) {
-        var round = (/round (\d+)/.exec(pg.heading) || [])[1] || '0';
-        var base = (st.t.lastSavedName || PM.touFileName(st.t.title).replace(/\.TOU$/, '')) + '-' + st.t.sections[si].name.replace(/[^A-Za-z0-9]/g, '') +
-          '-R' + ('0' + round).slice(-2) + '-' + pg.kind + (pg.pages > 1 ? '-' + pg.page + 'of' + pg.pages : '') + '.png';
+        var round = (/round (\d+)/.exec(pg.heading) || /after (\d+) round/.exec(pg.heading) || [])[1] || '0';
+        var base = PM.saveBase(st.t) + '-' + st.t.sections[si].name.replace(/[^A-Za-z0-9]/g, '') +
+          '-R' + ('0' + round).slice(-2) + '-' + (pg.kind === 'final' ? 'FINAL' : pg.kind) + (pg.pages > 1 ? '-' + pg.page + 'of' + pg.pages : '') + '.png';
         out.push({ page: pg, file: base });
       });
     });
@@ -3406,7 +3730,7 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
   }
 
   function renderPrint(main) {
-    var what = [['share', 'Share images (WhatsApp, Telegram…)'], ['pairings', 'Pairings'], ['slips', 'Result slips (one per table)'], ['results', 'Results for a round'], ['standings', 'Standings'], ['prizes', 'Prize list'],
+    var what = [['share', 'Share images (WhatsApp, Telegram…)'], ['pairings', 'Pairings'], ['slips', 'Result slips (one per table)'], ['results', 'Results for a round'], ['standings', 'Standings'], ['prizes', 'Prize list'], ['final', 'Final results'],
       ['scorecards', 'Scorecards (one per player)'], ['wallchart', 'Wall chart'], ['schedule', 'Full schedule (round robin)']];
     var maxR = st.t.sections.reduce(function (m, x) { return Math.max(m, PM.roundsDrawn(x)); }, 0);
     if (st.printRound > maxR) st.printRound = null;
@@ -3506,20 +3830,40 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
       // Leave room for the playoff line (up to two lines of large type) when a division has a playoff.
       var reserve = secs.some(function (x) { return x.playoff; }) ? 130 : 0;
       var perPage = Math.max(5, Math.floor((window.innerHeight - 170 - reserve) / 46));
+      // 1.7: a finished division first shows its final results (prize places), then its final standings.
+      var finalOf = function (x) { return PM.finalResults(t, x); };
+      var pagesOf = function (x) {
+        var f = finalOf(x);
+        return (f ? Math.ceil(f.places.length / perPage) : 0) + Math.ceil(x.players.length / perPage);
+      };
       if (advance) {
         page++;
-        var pages = Math.ceil(secs[secIdx % secs.length].players.length / perPage);
-        if (page >= pages) { page = 0; secIdx = (secIdx + 1) % secs.length; }
+        if (page >= pagesOf(secs[secIdx % secs.length])) { page = 0; secIdx = (secIdx + 1) % secs.length; }
       }
       var s = secs[secIdx % secs.length], done = PM.roundsComplete(s), key = t.rankMethod === 'A' ? 'total' : 'spread';
+      var fin = finalOf(s), finPages = fin ? Math.ceil(fin.places.length / perPage) : 0;
+      if (page >= pagesOf(s)) page = 0;
+      var stamp = ' · updated ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      if (page < finPages) {
+        var fh = '<h1>' + esc(t.title) + ' – Division ' + esc(s.name) + ' – Final results</h1><h2>After ' + fin.round + ' round' + (fin.round === 1 ? '' : 's') +
+          (finPages > 1 ? ' · page ' + (page + 1) + ' of ' + finPages : '') + stamp + '</h2>' +
+          '<p class="board-playoff">' + esc(PM.finalHeadline(t, s)) + '</p>' +
+          '<table><thead><tr><th>Place</th><th>Player</th><th class="num">Wins</th><th class="num">' + (key === 'total' ? 'Total' : 'Spread') + '</th></tr></thead><tbody>';
+        fin.places.slice(page * perPage, (page + 1) * perPage).forEach(function (x) {
+          fh += '<tr><td>' + (x.pending ? 'Finalist' : PM.ordinal(x.place) + (x.tied ? ' =' : '')) + '</td><td>' + esc(PM.displayName(s.players[x.idx].name)) + '</td><td class="num">' + fmtWins(x.wins) +
+            '</td><td class="num">' + (key === 'total' ? x.value : fmtSigned(x.value)) + '</td></tr>';
+        });
+        box.innerHTML = fh + '</tbody></table>';
+        return;
+      }
+      var sp = page - finPages;
       var rows = PM.standings(t, s, done), moves = PM.rankMoves(t, s, done), pages2 = Math.ceil(rows.length / perPage);
-      if (page >= pages2) page = 0;
-      var h = '<h1>' + esc(t.title) + ' – Division ' + esc(s.name) + '</h1><h2>Standings after round ' + done +
-        (pages2 > 1 ? ' · page ' + (page + 1) + ' of ' + pages2 : '') + ' · updated ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + '</h2>' +
+      var h = '<h1>' + esc(t.title) + ' – Division ' + esc(s.name) + '</h1><h2>' + (fin ? 'Final standings' : 'Standings') + ' after round ' + done +
+        (pages2 > 1 ? ' · page ' + (sp + 1) + ' of ' + pages2 : '') + stamp + '</h2>' +
         // The playoff result is the headline: under the title on every page of this division.
         (function () { var po = PM.playoffSummary(t, s, function (p) { return PM.displayName(s.players[p].name); }); return po ? '<p class="board-playoff">' + esc(po) + '</p>' : ''; })() +
         '<table><thead><tr><th class="num">#</th>' + moveHead(moves, done) + '<th>Player</th><th class="num">Wins</th><th class="num">' + (key === 'total' ? 'Total' : 'Spread') + '</th></tr></thead><tbody>';
-      rows.slice(page * perPage, (page + 1) * perPage).forEach(function (x) {
+      rows.slice(sp * perPage, (sp + 1) * perPage).forEach(function (x) {
         h += '<tr><td class="num">' + x.rank + '</td>' + moveCell(moves, x.idx) + '<td>' + esc(PM.displayName(s.players[x.idx].name)) + '</td><td class="num">' + fmtWins(x.wins) +
           '</td><td class="num">' + (key === 'total' ? x.total : fmtSigned(x.spread)) + '</td></tr>';
       });

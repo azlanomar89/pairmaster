@@ -50,6 +50,14 @@ up to 500 players and 60-player, 59-round events.
 
 ## Versions
 
+- **1.7**: total rounds and prize places are asked once when a tournament starts (and can be changed on the Players tab
+  for each division); the draw plan, Gibsonization and prize list use the same numbers. When the last round is finished,
+  PairMaster gives the final results: the champion, the prize places and everyone else in final order, with Read out
+  (for the prize-giving), Copy as text, Share images, Print and the projector view. The Rounds tab shows "Round 5 of 13".
+- **1.6.2**: saving. Save suggests a file name with the round in it, still 8 characters (for example NEWTOU04.TOU), so every
+  round you save is kept and the file is safe to send for ratings. The automatic copy when a round finishes now goes only to
+  "PairMaster backups" (NEWTOURN-R04) and no longer changes the files in the main folder. If that copy could not be made,
+  Save makes it.
 - **1.6.1**: fixes. The standard draw plan now updates itself when the total rounds or the number of players change
   (before, a plan chosen before all players were entered could allow avoidable rematches, and lowering the total rounds
   in the Gibsonization box could lose the King of the Hill rounds). Pasting "Ann Lee 1650" now reads 1650 as the rating.

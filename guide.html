@@ -62,16 +62,17 @@ th { color: var(--muted); font-weight: 600; }
 <p>PairMaster saves everything automatically inside your browser as you type. That copy belongs to that browser on that computer only, and is lost if the browser's data is cleared.</p>
 <div class="note"><b>Save after every round.</b> <b>Save</b> writes two files: the <code>.TOU</code> file for AuPair and the ratings officer, and a <code>.pairmaster</code> event file that also keeps everything a <code>.TOU</code> can't hold (schools, classes, prize settings, total rounds, Gibsonization, forfeits and scoring rules). To carry on on another computer, open the <code>.pairmaster</code> file.</div>
 <ul>
-  <li><b>Save</b>: the first time, Chrome/Edge ask you to pick a folder (for example Documents → PairMaster). After that, files go there. The <b>📁 Save folder: …</b> button shows which folder that is; click it only to choose a different one (it doesn't open anything).</li>
-  <li><b>Automatic backup</b> (Chrome/Edge, once you have saved into a folder): when a round finishes, PairMaster saves both files again by itself and keeps a numbered copy such as <code>KLOPEN26-R05.TOU</code> in a <b>PairMaster backups</b> folder inside it. If the browser asks for permission again (for example after a restart), the yellow reminder bar appears instead until you click Save once. In Safari and Firefox files go to Downloads, so the reminder bar is used there.</li>
+  <li><b>Save</b>: the first time, Chrome/Edge ask you to pick a folder (for example Documents → PairMaster). After that, files go there. PairMaster suggests a name with the latest round drawn at the end, such as <code>KLOPEN05.TOU</code> while round 5 is on, so each round's save is kept; saving again during the same round replaces that round's file. The <b>📁 Save folder: …</b> button shows which folder that is; click it only to choose a different one (it doesn't open anything).</li>
+  <li><b>Automatic backup</b> (Chrome/Edge, once you have saved into a folder): when a round finishes, PairMaster saves a numbered copy of both files, such as <code>KLOPEN26-R05.TOU</code>, in a <b>PairMaster backups</b> folder inside it, by itself. It does not change the files in the main folder: those are only the ones you saved. If the browser asks for permission again (for example after a restart), the yellow reminder bar appears instead; clicking Save then also makes the missing numbered copy. In Safari and Firefox files go to Downloads, so the reminder bar is used there.</li>
   <li><b>Open</b>: opens a <code>.pairmaster</code> event file, or a <code>.TOU</code> file saved by PairMaster or by AuPair. The tournament on screen is replaced (Undo brings it back).</li>
   <li><b>New</b>: starts an empty tournament.</li>
   <li><b>↶ Undo</b> (or Ctrl+Z / Cmd+Z when you are not typing in a box): takes back the last change, such as a wrong designated result, a redraw, a cleared round, a score or even opening a file. Click it again to go further back (up to 60 steps). Undo forgets its steps when you close or reload the page.</li>
 </ul>
-<p>File names follow AuPair's rule: up to 8 letters or digits, then <code>.TOU</code> (for example <code>KLOPEN26.TOU</code>).</p>
+<p>File names follow AuPair's rule: up to 8 letters or digits, then <code>.TOU</code> (for example <code>KLOPEN12.TOU</code>). WESPA has no rule of its own for the name, and this short style is accepted everywhere, so send the file from the main folder saved after the last round. What matters more to the ratings officer is inside it: player names spelt exactly as on the ratings list.</p>
 
 <h2 id="players">3. Players and divisions</h2>
 <p>On the <b>Players</b> tab, set the date, title and how ties are ranked (by <b>spread</b>, the usual choice, or by <b>total score</b>).</p>
+<p>When you start a new tournament, PairMaster first asks <b>how many rounds</b> it will have and <b>how many places get prizes</b> (optional). Click <b>Done</b>, or <b>Skip</b> and fill them in later: each division has <b>Total rounds</b> and <b>Prize places</b> boxes next to its name. These are the same numbers the draw plan, Gibsonization and the prize list use, so you only enter them once, whether or not you use those features. With the total known, the Rounds tab shows "Round 5 of 13", and PairMaster gives the final results when the last round is finished (<a href="#standings">section 8</a>). A new division starts with the same numbers as the first one.</p>
 <ul>
   <li><b>Enter players in rating order, highest first.</b> The first-round draw and table order depend on it. Type a name and press Enter, or paste a whole list (one name per line).</li>
   <li><b>Ratings (optional)</b>: tick it to add a <b>Rating</b> column. Leave a rating empty for anyone not yet rated: they show as "unrated" and nothing else changes. If a rating is mistyped (for example <code>1650.5</code>), PairMaster says so and keeps the rating the player had. <b>Sort by rating</b> puts rated players first, highest first, and keeps unrated players in your order after them; it only happens when you click it. When pasting, a rating can go anywhere after the name (<code>Ann Lee, 1650, Hillview School</code>), or straight after it with a space (<code>Ann Lee 1650</code>). Ratings are never written to the <code>.TOU</code> file; they are kept in the <code>.pairmaster</code> event file and allow a <b>biggest upset</b> prize.</li>
@@ -149,6 +150,16 @@ th { color: var(--muted); font-weight: 600; }
 <p>A player marked <b>Missing</b> is normally assumed to win no more games, so they can't stop someone clinching. If absent players sometimes come back at your events, tick <b>Missing players may come back</b>: they then count as able to win their remaining games.</p>
 
 <h2 id="standings">8. Standings</h2>
+<h3>Final results</h3>
+<p>When every result of a division's last round is in, a bar says <b>Division A is finished</b>. <b>Final results</b> opens a card at the top of the Standings tab: the champion, the prize places (players tied on wins and spread share a place), the special prizes from the prize list, then <b>everyone else</b> in final order, so every player sees their final place. If a playoff final for 1st and 2nd is still being played, the card says so instead of naming a champion. The card is worked out from the scores, so if you correct a score it changes with it; if the last round is no longer complete, the final results go away until it is.</p>
+<ul>
+  <li><b>Read out</b>: large type for the prize-giving: the special prizes, then the places from the last prize up to the champion. Close it with <b>Close</b> or Esc.</li>
+  <li><b>Copy as text</b>: the whole announcement, ready to paste into a message.</li>
+  <li><b>Share images</b>: the final results come first, then the usual standings pages for everyone.</li>
+  <li><b>Print</b>: the final results on paper (also under Print → <b>Final results</b>).</li>
+  <li>The <b>projector view</b> shows the final results for a finished division by itself, then its final standings.</li>
+</ul>
+<p>Rounds can still be drawn after the last one if your event runs over; the button then says "(after the last round)".</p>
 <h3>Playoff final (optional)</h3>
 <p>After the last round, 1st and 2nd can play a best-of-3 or best-of-5 final: on the <b>Standings</b> tab, choose the length and click <b>Start a playoff</b>, then enter each game's scores (Enter moves to the next box). A win counts 1 and a tie ½; the first to 2 (or 3) wins. If the match is still level after every game, the playoff spread decides, then the player who led after the rounds. The standings and the <code>.TOU</code> file are not changed; the prize list and printed standings show the playoff result. If the standings change after the playoff starts (for example a score is corrected) so that the two finalists are no longer 1st and 2nd, the playoff is not counted and a warning asks you to remove it and start it again.</p>
 <p>Standings rank by wins, then spread (or total score, if you chose that). Use the picker to see the standings after any earlier round. The <b>1st–2nd</b> column shows how many games each player started and replied in; it is shown in bold when a player is two or more off an even split, so you can balance starts by hand with ⇄ if you wish. From round 2 on, the <b>Move</b> column shows how far each player moved since the round before: <b>▲2</b> up two places, <b>▼1</b> down one, <b>–</b> same place.</p>
@@ -162,6 +173,7 @@ th { color: var(--muted); font-weight: 600; }
   <li><b>Result slips</b>: one slip per table, two to a row, with both names (* = starts), score boxes, a spread box and signature lines.</li>
   <li><b>Results</b> for any round, optionally with the standings after it.</li>
   <li><b>Standings</b> after the last finished round, or after any earlier round (with the ▲/▼ <b>Move</b> column from round 2 on).</li>
+  <li><b>Final results</b> of a finished division (see <a href="#standings">section 8</a>).</li>
   <li><b>Prize list</b>: the top places (set how many; this is the same number as Gibsonization's prizes), the highest win, highest losing score, high game, best spread and high word, worked out after the last finished round. Players tied on wins and spread share a place, and all ties are listed. Byes, designated results and forfeits don't count for the game prizes. With classes ticked it also shows the best in each class, and you can add <b>tuff luck</b> (three closest losses), <b>lucky stiff</b> (three narrowest wins), <b>highest average</b> and <b>best over rounds N to M</b> (for a day prize). With ratings ticked it also shows the <b>biggest upset</b> (only games between two rated players count), and after a playoff final the winner is listed 1st.</li>
   <li><b>Scorecards</b>: one per player, round by round, with blank rows for rounds still to come.</li>
   <li><b>Wall chart</b>: every player's results in a grid (prints landscape).</li>
@@ -184,7 +196,7 @@ th { color: var(--muted); font-weight: 600; }
 <h3>Is my data sent anywhere?</h3>
 <p>No. PairMaster has no server and is blocked from making any internet connection. Your tournament stays on your computer. The only link out is <b>Help</b>: when you are online it opens this guide's web page in a new tab, and nothing from your tournament goes with it.</p>
 
-<p class="lead" style="margin-top:48px">PairMaster 1.6.1 by Mohamad Azlan Omar · free software under the MIT licence. Not affiliated with the authors of AuPair or TSH.</p>
+<p class="lead" style="margin-top:48px">PairMaster 1.7 by Mohamad Azlan Omar · free software under the MIT licence. Not affiliated with the authors of AuPair or TSH.</p>
 </main>
 </body>
 </html>
