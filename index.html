@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-G/L+Yyr1+yRPcxXitzYVZROs/h7cqPwZFeDiLlx1MGw='; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-1ErcuvFDuGh7WCIgkpoSXzkXlwVX7i0aZ/9cF13k6AM='; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
 <title>PairMaster</title>
 <style>
 :root {
@@ -146,7 +146,7 @@ body.board .board-playoff { margin: 0 0 18px; font-size: 30px; font-weight: 700;
 </head>
 <body>
 <header class="topbar no-print">
-  <div class="brand">PairMaster <span class="version">1.7.4</span></div>
+  <div class="brand">PairMaster <span class="version">1.7.5</span></div>
   <div class="event" id="event-label"></div>
   <div class="spacer"></div>
   <span class="saved" id="saved-label"></span>
@@ -672,6 +672,21 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
     return lines.join(CRLF) + CRLF;
   };
 
+  // Where the name ends: 20 characters, as written. AuPair counts bytes, so a name it saved with a character such
+  // as ’ or é (several bytes in UTF-8) is fewer than 20 letters long; then the name ends after 20 bytes. Every
+  // results field starts with a space, which tells the two apart. (A character the file's bytes could not be read
+  // as, shown as \ufffd, was one byte.)
+  function nameEnd(line) {
+    if (line.length <= 20 || /\s/.test(line.charAt(20))) return 20;
+    var bytes = 0, i = 0;
+    while (i < line.length) {
+      var c = line.charCodeAt(i), b = c < 0x80 || c === 0xfffd ? 1 : c < 0x800 ? 2 : c >= 0xd800 && c < 0xdc00 ? 4 : 3;
+      if (bytes + b > 20) break;
+      bytes += b; i += b === 4 ? 2 : 1;
+    }
+    return /\s/.test(line.charAt(i)) ? i : 20;
+  }
+
   PM.parseTou = function (text) {
     var lines = String(text).replace(/\r\n?/g, '\n').split('\n');
     var head = lines[0] || '';
@@ -699,9 +714,10 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
       }
       if (!sec || line.trim() === '') continue;
       var p = sec.players.length;
-      var pl = { name: line.slice(0, 20).replace(/\s+$/, ''), missing: false, games: [] };
+      var cut = nameEnd(line);
+      var pl = { name: line.slice(0, cut).replace(/\s+$/, ''), missing: false, games: [] };
       sec.players.push(pl);
-      var tok = gameTokens(line.slice(20));
+      var tok = gameTokens(line.slice(cut));
       for (var k = 0; k + 1 < tok.length; k += 2) {
         var field = Math.max(0, parseInt(tok[k], 10) || 0);
         var first = tok[k + 1].charAt(0) === '+';
@@ -1953,7 +1969,7 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
   var FORMAT = 'PairMaster event', FORMAT_VERSION = 1;
   var SKIP = { lastSavedName: true, lastBackupRounds: true };
 
-  PM.APP_VERSION = '1.7.4'; // filled in by build.py
+  PM.APP_VERSION = '1.7.5'; // filled in by build.py
 
   PM.writeEvent = function (t) {
     var copy = JSON.parse(JSON.stringify(t, function (k, v) { return SKIP[k] ? undefined : v; }));
