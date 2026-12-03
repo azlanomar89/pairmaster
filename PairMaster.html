@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-1ErcuvFDuGh7WCIgkpoSXzkXlwVX7i0aZ/9cF13k6AM='; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-nLrsVGXfeeeG0dxffSVu0x4RED7k0hzUnp+ORILdUhM='; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
 <title>PairMaster</title>
 <style>
 :root {
@@ -146,7 +146,7 @@ body.board .board-playoff { margin: 0 0 18px; font-size: 30px; font-weight: 700;
 </head>
 <body>
 <header class="topbar no-print">
-  <div class="brand">PairMaster <span class="version">1.7.5</span></div>
+  <div class="brand">PairMaster <span class="version">1.7.6</span></div>
   <div class="event" id="event-label"></div>
   <div class="spacer"></div>
   <span class="saved" id="saved-label"></span>
@@ -480,12 +480,13 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
     if (!from || !to) return 0;
     to.sections.forEach(function (s) {
       var old = null;
-      from.sections.forEach(function (f) { if (f.name === s.name) old = f; });
+      // compared as the .TOU spells them (plain letters), so a name or division with ’ or é still matches
+      from.sections.forEach(function (f) { if (PM.plainText(f.name) === PM.plainText(s.name)) old = f; });
       if (!old) return;
       var bySchool = {};
-      old.players.forEach(function (pl) { if (pl.school) bySchool[PM.displayName(pl.name).toUpperCase()] = pl.school; });
+      old.players.forEach(function (pl) { if (pl.school) bySchool[PM.plainText(PM.displayName(pl.name)).toUpperCase()] = pl.school; });
       s.players.forEach(function (pl) {
-        var sc = bySchool[PM.displayName(pl.name).toUpperCase()];
+        var sc = bySchool[PM.plainText(PM.displayName(pl.name)).toUpperCase()];
         if (sc && !pl.school) { pl.school = sc; kept++; }
       });
       if (old.avoidSameSchool === true) s.avoidSameSchool = true;
@@ -672,18 +673,23 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
     return lines.join(CRLF) + CRLF;
   };
 
-  // Where the name ends: 20 characters, as written. AuPair counts bytes, so a name it saved with a character such
-  // as ’ or é (several bytes in UTF-8) is fewer than 20 letters long; then the name ends after 20 bytes. Every
-  // results field starts with a space, which tells the two apart. (A character the file's bytes could not be read
-  // as, shown as \ufffd, was one byte.)
-  function nameEnd(line) {
-    if (line.length <= 20 || /\s/.test(line.charAt(20))) return 20;
+  // The index in line just after its first n bytes as AuPair counts them (UTF-8; a character the file's bytes
+  // could not be read as, shown as \ufffd, was one byte).
+  function byteIndex(line, n) {
     var bytes = 0, i = 0;
     while (i < line.length) {
       var c = line.charCodeAt(i), b = c < 0x80 || c === 0xfffd ? 1 : c < 0x800 ? 2 : c >= 0xd800 && c < 0xdc00 ? 4 : 3;
-      if (bytes + b > 20) break;
+      if (bytes + b > n) break;
       bytes += b; i += b === 4 ? 2 : 1;
     }
+    return i;
+  }
+  // Where the name ends: 20 characters, as written. AuPair counts bytes, so a name it saved with a character such
+  // as ’ or é (several bytes in UTF-8) is fewer than 20 letters long; then the name ends after 20 bytes. Every
+  // results field starts with a space, which tells the two apart.
+  function nameEnd(line) {
+    if (line.length <= 20 || /\s/.test(line.charAt(20))) return 20;
+    var i = byteIndex(line, 20);
     return /\s/.test(line.charAt(i)) ? i : 20;
   }
 
@@ -704,8 +710,11 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
         var hw = lines[++i];
         while (hw !== undefined && hw.trim() === '' && i + 1 < lines.length) hw = lines[++i];
         hw = hw || '';
-        if (hw.length > 36 && /^\s*\d+\s*$/.test(hw.slice(36))) {
-          sec.highWord = { text: hw.slice(0, 36).trim(), score: parseInt(hw.slice(36), 10) };
+        // 36 bytes of text, then the score (36 letters in a file from PairMaster 1.7.3 or older: then the extra
+        // spaces just go to the score, which is read the same)
+        var hc = byteIndex(hw, 36);
+        if (hw.length > hc && /^\s*\d+\s*$/.test(hw.slice(hc))) {
+          sec.highWord = { text: hw.slice(0, hc).trim(), score: parseInt(hw.slice(hc), 10) };
         } else {
           var m = /^(.*)\s(\d+)\s*$/.exec(hw) || /^()(\d+)\s*$/.exec(hw);
           if (m) sec.highWord = { text: m[1].trim(), score: parseInt(m[2], 10) };
@@ -1969,7 +1978,7 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
   var FORMAT = 'PairMaster event', FORMAT_VERSION = 1;
   var SKIP = { lastSavedName: true, lastBackupRounds: true };
 
-  PM.APP_VERSION = '1.7.5'; // filled in by build.py
+  PM.APP_VERSION = '1.7.6'; // filled in by build.py
 
   PM.writeEvent = function (t) {
     var copy = JSON.parse(JSON.stringify(t, function (k, v) { return SKIP[k] ? undefined : v; }));
