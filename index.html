@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-qiAfPntCj5sXepYfh9TwnpfGdoNDc6QTXzGnJMi43uU='; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-uWlMIsZpfUm/oBOh3v43P4NO03HdGBEBaTsaE0qoX9o='; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
 <title>PairMaster</title>
 <style>
 :root {
@@ -146,7 +146,7 @@ body.board .board-playoff { margin: 0 0 18px; font-size: 30px; font-weight: 700;
 </head>
 <body>
 <header class="topbar no-print">
-  <div class="brand">PairMaster <span class="version">1.7</span></div>
+  <div class="brand">PairMaster <span class="version">1.7.1</span></div>
   <div class="event" id="event-label"></div>
   <div class="spacer"></div>
   <span class="saved" id="saved-label"></span>
@@ -1920,7 +1920,7 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
   var FORMAT = 'PairMaster event', FORMAT_VERSION = 1;
   var SKIP = { lastSavedName: true, lastBackupRounds: true };
 
-  PM.APP_VERSION = '1.7'; // filled in by build.py
+  PM.APP_VERSION = '1.7.1'; // filled in by build.py
 
   PM.writeEvent = function (t) {
     var copy = JSON.parse(JSON.stringify(t, function (k, v) { return SKIP[k] ? undefined : v; }));
@@ -3399,24 +3399,26 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
   }
 
   // ---------- printing ----------
+  // One line per table, in table order, then the players without a game (bye, not playing...).
   function pairingsPrint(s, si, r) {
-    var tables = PM.assignTables(st.t, r), prev = r - 1;
-    var stand = PM.standings(st.t, s, prev), rankOf = {};
+    var prev = r - 1, stand = PM.standings(st.t, s, prev), rankOf = {};
     stand.forEach(function (x) { rankOf[x.idx] = x; });
-    var list = s.players.map(function (pl, p) { return p; });
-    list.sort(function (a, b) { return PM.displayName(s.players[a].name).localeCompare(PM.displayName(s.players[b].name)); });
-    var key = st.t.rankMethod === 'A' ? 'total' : 'spread';
-    var h = '<h1>' + esc(s.name) + ' – Pairings for round ' + r + '</h1><h2>' + esc(st.t.title) + ' · ' + esc(st.t.date) +
-      (prev > 0 ? ' · standings after round ' + prev : '') + '</h2><table><thead><tr><th>Player</th>' +
-      (prev > 0 ? '<th class="num">Wins</th><th class="num">' + (key === 'total' ? 'Total' : 'Spread') + '</th>' : '') +
-      '<th class="num">Table</th><th>Opponent</th></tr></thead><tbody>';
-    list.forEach(function (p) {
-      var g = PM.game(s, p, r); if (!g) return;
+    var key = st.t.rankMethod === 'A' ? 'total' : 'spread', showSt = prev > 0;
+    function who(p, first) {
       var x = rankOf[p];
-      h += '<tr><td><span class="starter">' + (g.first ? '*' : '') + '</span>' + nm(s, p) + '</td>' +
-        (prev > 0 ? '<td class="num">' + fmtWins(x.wins) + '</td><td class="num">' + (key === 'total' ? x.total : fmtSigned(x.spread)) + '</td>' : '');
-      if (g.opp === p) h += '<td></td><td>' + (g.rawOpp ? 'To be paired' : nongameLabel(g, 'print')) + '</td></tr>';
-      else h += '<td class="num">' + (tables[si + ':' + p] || '') + '</td><td><span class="starter">' + (PM.game(s, g.opp, r).first ? '*' : '') + '</span>' + nm(s, g.opp) + '</td></tr>';
+      return '<td><span class="starter">' + (first ? '*' : '') + '</span>' + nm(s, p) + '</td>' +
+        (showSt ? '<td class="num">' + fmtWins(x.wins) + '</td><td class="num">' + (key === 'total' ? x.total : fmtSigned(x.spread)) + '</td>' : '');
+    }
+    var stHead = showSt ? '<th class="num">Wins</th><th class="num">' + (key === 'total' ? 'Total' : 'Spread') + '</th>' : '';
+    var h = '<h1>' + esc(s.name) + ' – Pairings for round ' + r + '</h1><h2>' + esc(st.t.title) + ' · ' + esc(st.t.date) +
+      (showSt ? ' · standings after round ' + prev : '') + '</h2><table><thead><tr><th class="num">Table</th><th>Player</th>' + stHead +
+      '<th>Opponent</th>' + stHead + '</tr></thead><tbody>';
+    PM.resultSlips(st.t, si, r).forEach(function (x) {
+      h += '<tr><td class="num">' + (x.table || '') + '</td>' + who(x.a, x.aFirst) + who(x.b, x.bFirst) + '</tr>';
+    });
+    s.players.forEach(function (pl, p) {
+      var g = PM.game(s, p, r);
+      if (g && g.opp === p) h += '<tr><td></td>' + who(p, false) + '<td colspan="' + (showSt ? 3 : 1) + '">' + (g.rawOpp ? 'To be paired' : nongameLabel(g, 'print')) + '</td></tr>';
     });
     return h + '</tbody></table><p>The player with the asterisk (*) plays first.</p>';
   }

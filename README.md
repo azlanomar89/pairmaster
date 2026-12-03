@@ -50,6 +50,7 @@ up to 500 players and 60-player, 59-round events.
 
 ## Versions
 
+- **1.7.1**: printed Pairings list one line per table, in table order (players with a bye or not playing at the end), instead of every player in name order.
 - **1.7**: total rounds and prize places are asked once when a tournament starts (and can be changed on the Players tab
   for each division); the draw plan, Gibsonization and prize list use the same numbers. When the last round is finished,
   PairMaster gives the final results: the champion, the prize places and everyone else in final order, with Read out
