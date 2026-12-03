@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-nLrsVGXfeeeG0dxffSVu0x4RED7k0hzUnp+ORILdUhM='; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-l45SGNaY4KU89yXpMONKayks0aQYXzP3iYHFX9MZsIo='; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
 <title>PairMaster</title>
 <style>
 :root {
@@ -146,7 +146,7 @@ body.board .board-playoff { margin: 0 0 18px; font-size: 30px; font-weight: 700;
 </head>
 <body>
 <header class="topbar no-print">
-  <div class="brand">PairMaster <span class="version">1.7.6</span></div>
+  <div class="brand">PairMaster <span class="version">1.7.7</span></div>
   <div class="event" id="event-label"></div>
   <div class="spacer"></div>
   <span class="saved" id="saved-label"></span>
@@ -685,12 +685,17 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
     return i;
   }
   // Where the name ends: 20 characters, as written. AuPair counts bytes, so a name it saved with a character such
-  // as ’ or é (several bytes in UTF-8) is fewer than 20 letters long; then the name ends after 20 bytes. Every
-  // results field starts with a space, which tells the two apart.
+  // as ’ or é (several bytes in UTF-8) is fewer than 20 letters long; then the name ends after 20 bytes. Each game
+  // after the name is 9 characters (" %4d%4d") starting with a space, which tells the two apart.
+  var GAME_FIELDS = /^( [ \d]{3}\d[ +\-\d]{3}[\d-])+$/;
   function nameEnd(line) {
-    if (line.length <= 20 || /\s/.test(line.charAt(20))) return 20;
-    var i = byteIndex(line, 20);
-    return /\s/.test(line.charAt(i)) ? i : 20;
+    var b = byteIndex(line, 20);
+    if (b >= Math.min(20, line.length)) return 20;   // plain text, or the whole line is the name
+    var c = line.length > 20 && GAME_FIELDS.test(line.slice(20)), y = GAME_FIELDS.test(line.slice(b));
+    if (y) return b;   // (both only when the name's last letters looked like a game: never seen)
+    if (c) return 20;
+    // a line that fits neither (edited by hand): the name ends where the results visibly start
+    return /\s/.test(line.charAt(20)) ? 20 : /\s/.test(line.charAt(b)) ? b : 20;
   }
 
   PM.parseTou = function (text) {
@@ -713,6 +718,7 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
         // 36 bytes of text, then the score (36 letters in a file from PairMaster 1.7.3 or older: then the extra
         // spaces just go to the score, which is read the same)
         var hc = byteIndex(hw, 36);
+        if (!(hw.length > hc && /^\s*\d+\s*$/.test(hw.slice(hc)))) hc = 36;
         if (hw.length > hc && /^\s*\d+\s*$/.test(hw.slice(hc))) {
           sec.highWord = { text: hw.slice(0, hc).trim(), score: parseInt(hw.slice(hc), 10) };
         } else {
@@ -1978,7 +1984,7 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
   var FORMAT = 'PairMaster event', FORMAT_VERSION = 1;
   var SKIP = { lastSavedName: true, lastBackupRounds: true };
 
-  PM.APP_VERSION = '1.7.6'; // filled in by build.py
+  PM.APP_VERSION = '1.7.7'; // filled in by build.py
 
   PM.writeEvent = function (t) {
     var copy = JSON.parse(JSON.stringify(t, function (k, v) { return SKIP[k] ? undefined : v; }));

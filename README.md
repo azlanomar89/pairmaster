@@ -50,6 +50,7 @@ up to 500 players and 60-player, 59-round events.
 
 ## Versions
 
+- **1.7.7**: fix: a .TOU saved by AuPair with names containing several special characters (for example names in Chinese characters) is read correctly; before, a score could be read as part of the name.
 - **1.7.6**: fixes: a high word saved by AuPair with a special character (such as é) keeps its score; opening a .TOU keeps the schools of players and divisions whose names had a special character.
 - **1.7.5**: fix: a .TOU saved by AuPair with a name containing a special character (such as ’ or é) is read correctly; before, that player's first result could be misread when it was a win or a tie.
 - **1.7.4**: the .TOU file is plain text, as AuPair and the ratings officer expect: curly quotes become straight, long dashes become -, accents are dropped (é becomes e). Names, titles and division names are made plain the same way as you type or paste them.
