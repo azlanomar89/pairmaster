@@ -50,6 +50,7 @@ up to 500 players and 60-player, 59-round events.
 
 ## Versions
 
+- **1.7.3**: fixes: with one prize place and a playoff final, the playoff winner is the champion (the loser is 2nd in the full standings); Undo after opening a file brings back your own event with its own file name and backup count.
 - **1.7.2**: on the printed Pairings, result slips and share images, the higher-ranked player of each game is on the left (as on the Rounds tab); in round 1, the player listed first on the Players tab.
 - **1.7.1**: printed Pairings list one line per table, in table order (players with a bye or not playing at the end), instead of every player in name order.
 - **1.7**: total rounds and prize places are asked once when a tournament starts (and can be changed on the Players tab

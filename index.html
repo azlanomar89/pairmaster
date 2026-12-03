@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-R8Lwp49ffPmq4lnj9AYP8xiZ9eAfYEGG0HPjCWVzEwg='; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-8XR/LHDOu0JYrSvpD3TMa5yHRgaeDpMHlXH8/Qt5POk='; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
 <title>PairMaster</title>
 <style>
 :root {
@@ -146,7 +146,7 @@ body.board .board-playoff { margin: 0 0 18px; font-size: 30px; font-weight: 700;
 </head>
 <body>
 <header class="topbar no-print">
-  <div class="brand">PairMaster <span class="version">1.7.2</span></div>
+  <div class="brand">PairMaster <span class="version">1.7.3</span></div>
   <div class="event" id="event-label"></div>
   <div class="spacer"></div>
   <span class="saved" id="saved-label"></span>
@@ -1592,28 +1592,33 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
 
   PM.makeUndo = function (limit) {
     limit = limit || 60;
-    var steps = [], current = null;
+    var steps = [], current = null, replaced = null;
+    function keepOf(t) { var k = {}; Object.keys(KEEP).forEach(function (n) { if (t && t[n] !== undefined) k[n] = t[n]; }); return k; }
     return {
       // Call after every change, with the tournament as it is now.
       record: function (t) {
         var now = snapshot(t);
         if (current !== null && now !== current) {
-          steps.push(current);
+          steps.push({ snap: current, keep: replaced });
           if (steps.length > limit) steps.shift();
         }
-        current = now;
+        current = now; replaced = null;
       },
+      // Call just before another tournament replaces t (a file is opened): undoing back past that point brings
+      // back t's own bookkeeping (file name, backup count), not the opened file's.
+      markReplace: function (t) { replaced = keepOf(t); },
       canUndo: function () { return steps.length > 0; },
       // Returns the tournament as it was before the last change (bookkeeping taken from t), or null.
       undo: function (t) {
         if (!steps.length) return null;
-        current = steps.pop();
-        var back = JSON.parse(current);
-        Object.keys(KEEP).forEach(function (k) { if (t && t[k] !== undefined) back[k] = t[k]; });
+        var step = steps.pop();
+        current = step.snap;
+        var back = JSON.parse(current), keep = step.keep || keepOf(t);
+        Object.keys(keep).forEach(function (k) { back[k] = keep[k]; });
         return back;
       },
       // Forget everything (e.g. when the tournament is loaded at start-up).
-      reset: function (t) { steps = []; current = t ? snapshot(t) : null; }
+      reset: function (t) { steps = []; current = t ? snapshot(t) : null; replaced = null; }
     };
   };
 })(PM);
@@ -1827,10 +1832,19 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
     if (!PM.divisionFinished(sec)) return null;
     name = name || function (p) { return PM.displayName(sec.players[p].name); };
     var round = PM.roundsComplete(sec), ex = sec.prizeExtras || {};
-    var pz = PM.prizeList(t, sec, PM.prizePlaces(sec), round, { from: ex.from, to: ex.to });
-    var inPlaces = {}; pz.places.forEach(function (x) { inPlaces[x.idx] = true; });
-    var rest = PM.standings(t, sec, round).filter(function (r) { return !inPlaces[r.idx]; })
-      .map(function (r) { return { place: r.rank, idx: r.idx, wins: r.wins, value: r[pz.key] }; });
+    // With one prize place and a playoff final, both finalists are worked out (the playoff decides 1st), then 2nd
+    // goes back to the rest of the field.
+    var places = PM.prizePlaces(sec), wide = places === 1 && sec.playoff ? 2 : places;
+    var pz = PM.prizeList(t, sec, wide, round, { from: ex.from, to: ex.to }), moved = [];
+    var ps0 = PM.playoffStatus ? PM.playoffStatus(sec) : null;
+    if (wide > places && !(ps0 && !pz.playoffStale && !ps0.done)) {   // while the playoff is on, both stay finalists
+      moved = pz.places.filter(function (x) { return x.place !== 1; });
+      pz.places = pz.places.filter(function (x) { return x.place === 1; });
+    }
+    var inPlaces = {}; pz.places.concat(moved).forEach(function (x) { inPlaces[x.idx] = true; });
+    var rest = moved.map(function (x) { return { place: x.place, idx: x.idx, wins: x.wins, value: x.value }; })
+      .concat(PM.standings(t, sec, round).filter(function (r) { return !inPlaces[r.idx]; })
+        .map(function (r) { return { place: r.rank, idx: r.idx, wins: r.wins, value: r[pz.key] }; }));
     var ps = PM.playoffStatus ? PM.playoffStatus(sec) : null, stale = !!pz.playoffStale;
     var pending = !!(ps && !stale && !ps.done);
     if (pending) pz.places.forEach(function (x) { if (x.idx === ps.a || x.idx === ps.b) x.pending = true; });
@@ -1923,7 +1937,7 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
   var FORMAT = 'PairMaster event', FORMAT_VERSION = 1;
   var SKIP = { lastSavedName: true, lastBackupRounds: true };
 
-  PM.APP_VERSION = '1.7.2'; // filled in by build.py
+  PM.APP_VERSION = '1.7.3'; // filled in by build.py
 
   PM.writeEvent = function (t) {
     var copy = JSON.parse(JSON.stringify(t, function (k, v) { return SKIP[k] ? undefined : v; }));
@@ -2412,6 +2426,7 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
       var stem = fname.toUpperCase().replace(/\.PAIRMASTER$/, '').replace(/[^A-Z0-9_-]/g, '');
       t.lastSavedName = stem.slice(0, 8);
       if (!t.fileBase) t.fileBase = (PM.baseFromName(stem, PM.latestRoundDrawn(t)) || PM.saveBase(t)).slice(0, 8);
+      undoLog.markReplace(st.t);
       st.t = t; st.sec = 0; st.round = defaultRound(t.sections[0]); st.tab = 'round'; changed();
     } catch (e) { alert('Could not open ' + fname + ': ' + e.message); }
   }
@@ -2431,6 +2446,7 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
       t.lastSavedName = touStem.slice(0, 8);
       t.fileBase = (PM.baseFromName(touStem, PM.latestRoundDrawn(t)) || PM.saveBase(t)).slice(0, 8);
       PM.carrySchools(st.t, t);
+      undoLog.markReplace(st.t);
       st.t = t; st.sec = 0; st.round = defaultRound(t.sections[0]); st.tab = 'round'; changed();
     } catch (e) { alert('Could not open ' + fname + ': ' + e.message); }
   }
