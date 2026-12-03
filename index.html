@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-3pwY5uO6JEGROf8qQaE7Qne47r+W9/VquV8zJVJBvY8='; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-ODNinSUpp4L+2oqPV1khFrGckRFhahu3bXn41b83CsY='; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
 <title>PairMaster</title>
 <style>
 :root {
@@ -36,6 +36,9 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); ou
 .spacer { flex: 1; }
 .saved { color: var(--muted); font-size: 13px; }
 .version { color: var(--muted); font-weight: 400; font-size: 12px; }
+.update-link { color: var(--muted); font-weight: 400; font-size: 12px; margin-left: 6px; text-decoration: underline; }
+.update-link:hover { color: var(--accent); }
+@media print { .update-link { display: none; } }
 .help { color: var(--accent); font-size: 14px; text-decoration: none; }
 .help:hover { text-decoration: underline; }
 .banner { background: var(--warn-soft); color: var(--warn); padding: 8px 16px; border-bottom: 1px solid var(--line); }
@@ -146,7 +149,7 @@ body.board .board-playoff { margin: 0 0 18px; font-size: 30px; font-weight: 700;
 </head>
 <body>
 <header class="topbar no-print">
-  <div class="brand">PairMaster <span class="version">1.7.8</span></div>
+  <div class="brand">PairMaster <span class="version">1.7.9</span> <a class="update-link" id="btn-updates" href="https://github.com/azlanomar89/pairmaster/releases/latest" target="_blank" rel="noopener" title="Opens the PairMaster download page in your browser, where the newest version is listed. Nothing from your tournament is sent.">Check for a newer version</a></div>
   <div class="event" id="event-label"></div>
   <div class="spacer"></div>
   <span class="saved" id="saved-label"></span>
@@ -486,10 +489,12 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
   PM.carrySchools = function (from, to) {
     var kept = 0;
     if (!from || !to) return 0;
+    // Divisions are matched by name as the .TOU spells it (plain letters, so ’ or é still match); when names repeat
+    // (a file made elsewhere with two A's), the 2nd A matches the 2nd A.
+    var key = function (x) { return PM.plainText(x.name); }, seenTo = {};
     to.sections.forEach(function (s) {
-      var old = null;
-      // compared as the .TOU spells them (plain letters), so a name or division with ’ or é still matches
-      from.sections.forEach(function (f) { if (PM.plainText(f.name) === PM.plainText(s.name)) old = f; });
+      var k = key(s), nth = seenTo[k] = (seenTo[k] || 0) + 1, count = 0, old = null;
+      from.sections.forEach(function (f) { if (key(f) === k && ++count === nth) old = f; });
       if (!old) return;
       var bySchool = {};
       old.players.forEach(function (pl) { if (pl.school) bySchool[PM.plainText(PM.displayName(pl.name)).toUpperCase()] = pl.school; });
@@ -1915,7 +1920,8 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
     return x.pending ? 'Finalist (playoff to come)' : ordinal(x.place) + (x.tied ? ' (tied)' : '');
   };
   function nameFor(t, sec, opts) {
-    return function (p) { return opts && opts.initials ? PM.privateName(sec.players[p].name) : PM.displayName(sec.players[p].name); };
+    var short = opts && opts.initials ? PM.shortNames(sec) : null;
+    return function (p) { return short ? short[p] : PM.displayName(sec.players[p].name); };
   }
   function valueText(f, v) { return f.key === 'total' ? v + ' total' : signed(v); }
   function roundsText(n) { return n + (n === 1 ? ' round' : ' rounds'); }
@@ -1993,7 +1999,21 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
   var FORMAT = 'PairMaster event', FORMAT_VERSION = 1;
   var SKIP = { lastSavedName: true, lastBackupRounds: true };
 
-  PM.APP_VERSION = '1.7.8'; // filled in by build.py
+  PM.APP_VERSION = '1.7.9'; // filled in by build.py
+  PM.APP_BUILT = '2026-12-03';     // the day this copy was built (YYYY-MM-DD), filled in by build.py
+
+  // An offline reminder for an old copy (PairMaster never checks the internet itself). builtIso: the build day;
+  // now and snoozeUntil in ms. A note from 60 days after the build, unless "Not now" was chosen until later.
+  var MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  // protocol: the page's location.protocol. Only a downloaded copy (file:) can be old; the web page is always new.
+  PM.updateReminder = function (builtIso, now, snoozeUntil, protocol) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(builtIso || ''));
+    if (!m || protocol !== 'file:') return null;
+    var built = Date.UTC(+m[1], +m[2] - 1, +m[3]);
+    if (!(now - built >= 60 * 86400000) || now < (snoozeUntil || 0)) return null;
+    return 'This copy of PairMaster is from ' + (+m[3]) + ' ' + MONTHS[+m[2] - 1] + ' ' + m[1] +
+      '. A newer version may be out: click Check for a newer version (next to the version number) to see.';
+  };
 
   PM.writeEvent = function (t) {
     var copy = JSON.parse(JSON.stringify(t, function (k, v) { return SKIP[k] ? undefined : v; }));
@@ -2158,6 +2178,32 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
     return w.length < 2 ? w.join('') : w[0] + ' ' + w[1].charAt(0).toUpperCase() + '.';
   };
 
+  // "First name + initial" for every player of a division, made unique: players who would share a short name get
+  // more letters of the next word ("MOHD AM." and "MOHD AR."), then the next word's initial ("MOHD ALI B.").
+  PM.shortNames = function (sec) {
+    var st = sec.players.map(function (pl) { return { w: PM.displayName(pl.name).split(' ').filter(Boolean), wi: 1, len: 1 }; });
+    function text(x) {
+      if (x.w.length < 2) return x.w.join('');
+      var part = x.w[x.wi], head = x.w.slice(0, x.wi).join(' ');
+      if (x.len >= part.length) return x.wi === x.w.length - 1 ? x.w.join(' ') : head + ' ' + part;
+      var bit = part.slice(0, x.len);
+      return head + ' ' + bit.charAt(0).toUpperCase() + bit.slice(1) + '.';
+    }
+    function more(x) {   // one step longer; false when the whole name is already shown
+      if (x.w.length < 2 || (x.wi === x.w.length - 1 && x.len >= x.w[x.wi].length)) return false;
+      x.len++;
+      if (x.len >= x.w[x.wi].length && x.wi < x.w.length - 1) { x.wi++; x.len = 1; }
+      return true;
+    }
+    for (var round = 0; round < 100; round++) {
+      var by = {}, moved = false;
+      st.forEach(function (x, i) { var k = text(x).toUpperCase(); (by[k] = by[k] || []).push(i); });
+      Object.keys(by).forEach(function (k) { if (by[k].length > 1) by[k].forEach(function (i) { if (more(st[i])) moved = true; }); });
+      if (!moved) break;
+    }
+    return st.map(text);
+  };
+
   function paginate(kind, heading, rows, base) {
     var cap = rows.some(function (r) { return r.note; }) ? PER_PAGE_TWO_LINES : PER_PAGE;
     var pages = Math.max(1, Math.ceil(rows.length / cap)), per = Math.ceil(rows.length / pages), out = [];
@@ -2181,7 +2227,8 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
 
   PM.sharePages = function (t, si, opts) {
     opts = opts || {};
-    var sec = t.sections[si], name = function (p) { return opts.initials ? PM.privateName(sec.players[p].name) : PM.displayName(sec.players[p].name); };
+    var sec = t.sections[si], short = opts.initials ? PM.shortNames(sec) : null;
+    var name = function (p) { return short ? short[p] : PM.displayName(sec.players[p].name); };
     var note = function (p) { return !opts.hideSchools && sec.avoidSameSchool === true && sec.players[p].school ? sec.players[p].school : ''; };
     var done = PM.roundsComplete(sec), drawn = PM.roundsDrawn(sec), key = t.rankMethod === 'A' ? 'total' : 'spread';
     var base = { title: t.title, stamp: 'Made by PairMaster' + (opts.when ? ' at ' + opts.when : '') + (t.date ? ' · ' + t.date : ''), key: key };
@@ -2556,29 +2603,43 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
     var parts = [], fin = finishedUnseen();
     if (done > 0 && done !== (st.t.lastBackupRounds || 0)) parts.push('A round has finished since your last save. <button id="banner-save" class="small">Save now</button>');
     if (fin >= 0) parts.push('Division ' + esc(st.t.sections[fin].name) + ' is finished. <button id="banner-final" class="small primary">Final results</button>');
+    var old = PM.updateReminder(PM.APP_BUILT, Date.now(), updateSnooze(), location.protocol);
+    if (old) parts.push(esc(old) + ' <button id="banner-update-later" class="small">Not now</button>');
     b.hidden = !parts.length;
     b.innerHTML = parts.join(' &nbsp; ');
     if ($('banner-save')) $('banner-save').onclick = saveTou;
     if ($('banner-final')) $('banner-final').onclick = function () { openFinal(fin); };
+    if ($('banner-update-later')) $('banner-update-later').onclick = function () {
+      try { localStorage.setItem(UPDATE_SNOOZE_KEY, String(Date.now() + 30 * 86400000)); } catch (e) { /* hidden for this sitting only */ }
+      updateSnoozeMem = Date.now() + 30 * 86400000; renderBanner();
+    };
+  }
+  // The old-copy reminder's "Not now": hidden for 30 days (kept in this browser; for this sitting if storage is off).
+  var UPDATE_SNOOZE_KEY = 'pairmaster.updateSnooze', updateSnoozeMem = 0;
+  function updateSnooze() {
+    var v = 0;
+    try { v = +localStorage.getItem(UPDATE_SNOOZE_KEY) || 0; } catch (e) { /* storage off */ }
+    return Math.max(v, updateSnoozeMem);
   }
   // ---------- final results (1.7) ----------
-  // Which divisions' final results the director has seen, for the tournament on screen only (by division name):
+  // Which divisions' final results the director has seen, for the tournament on screen only (by division number,
+  // so two divisions that share a name are told apart; deleting a division starts it afresh):
   // a new tournament, an opened file or the practice event starts afresh.
   function seenFinal() {
     if (draft.finalSeenFor !== st.t) { draft.finalSeen = {}; draft.finalSeenFor = st.t; }
     return draft.finalSeen;
   }
   function finishedUnseen() {
-    for (var i = 0; i < st.t.sections.length; i++) if (PM.divisionFinished(st.t.sections[i]) && !seenFinal()[st.t.sections[i].name]) return i;
+    for (var i = 0; i < st.t.sections.length; i++) if (PM.divisionFinished(st.t.sections[i]) && !seenFinal()[i]) return i;
     return -1;
   }
   function openFinal(si) {
-    seenFinal()[st.t.sections[si].name] = true; st.sec = si; st.tab = 'standings'; st.standRound = null; changed();
+    seenFinal()[si] = true; st.sec = si; st.tab = 'standings'; st.standRound = null; changed();
   }
   function finalCard(s, si) {
     var f = PM.finalResults(st.t, s);
     if (!f) return '';
-    seenFinal()[s.name] = true;
+    seenFinal()[si] = true;
     return '<div class="card final" id="final-card"><h2>Division ' + esc(s.name) + ' – Final results <span class="hint">(after ' + f.round + ' round' + (f.round === 1 ? '' : 's') + ')</span></h2>' +
       '<p class="final-champion">' + esc(PM.finalHeadline(st.t, s)) + '</p>' +
       '<div class="row"><button id="fr-read" class="primary">Read out</button><button id="fr-copy">Copy as text</button>' +
@@ -2793,7 +2854,7 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
     };
     if ($('s-del')) $('s-del').onclick = function () {
       if (!confirm('Delete division ' + s.name + ' and its players?')) return;
-      st.t.sections.splice(st.sec, 1); st.sec = 0; changed();
+      st.t.sections.splice(st.sec, 1); st.sec = 0; draft.finalSeenFor = null; changed();   // numbers shift: "seen" starts afresh
     };
     function addName(n, school, klass, rating) {
       n = PM.plainText(n).replace(/\s+/g, ' ').trim();
