@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-8XR/LHDOu0JYrSvpD3TMa5yHRgaeDpMHlXH8/Qt5POk='; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-G/L+Yyr1+yRPcxXitzYVZROs/h7cqPwZFeDiLlx1MGw='; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
 <title>PairMaster</title>
 <style>
 :root {
@@ -146,7 +146,7 @@ body.board .board-playoff { margin: 0 0 18px; font-size: 30px; font-weight: 700;
 </head>
 <body>
 <header class="topbar no-print">
-  <div class="brand">PairMaster <span class="version">1.7.3</span></div>
+  <div class="brand">PairMaster <span class="version">1.7.4</span></div>
   <div class="event" id="event-label"></div>
   <div class="spacer"></div>
   <span class="saved" id="saved-label"></span>
@@ -191,6 +191,21 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
     var s = { name: name, highWord: { text: '', score: 0 }, players: [] };
     t.sections.push(s);
     return s;
+  };
+
+  // Plain text for the .TOU (AuPair and the ratings officer read plain characters only): curly quotes and dashes
+  // become ' " -, accents are dropped (é -> e), a non-breaking space is a space, anything else becomes ?.
+  var PLAIN = { '\u2018': "'", '\u2019': "'", '\u201a': "'", '\u201b': "'", '\u2032': "'", '\u00b4': "'", '\u0060': "'",
+    '\u201c': '"', '\u201d': '"', '\u201e': '"', '\u2033': '"', '\u2010': '-', '\u2011': '-', '\u2012': '-', '\u2013': '-',
+    '\u2014': '-', '\u2212': '-', '\u2026': '...', '\u00a0': ' ', '\u2007': ' ', '\u202f': ' ', '\u00df': 'ss',
+    '\u00e6': 'ae', '\u00c6': 'AE', '\u00f8': 'o', '\u00d8': 'O', '\u0131': 'i', '\u0141': 'L', '\u0142': 'l' };
+  PM.plainText = function (s) {
+    s = String(s === undefined || s === null ? '' : s);
+    if (!/[^\x20-\x7e\t\r\n]/.test(s)) return s;
+    s = s.replace(/[\u2018-\u201e\u2032\u2033\u00b4\u0060\u2010-\u2014\u2212\u2026\u00a0\u2007\u202f\u00df\u00e6\u00c6\u00f8\u00d8\u0131\u0141\u0142]/g,
+      function (c) { return PLAIN[c]; });
+    if (s.normalize) s = s.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    return s.replace(/[\u200b-\u200d\ufeff]/g, '').replace(/[^\x20-\x7e\t\r\n]/g, '?');
   };
 
   PM.addPlayer = function (sec, name) {
@@ -536,6 +551,7 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
   PM.parsePlayerLine = function (line, o) {
     o = o || {};
     var out = { name: '', rating: null, school: '', klass: '' };
+    line = PM.plainText(line);
     if (!o.ratings && !o.schools && !o.classes) { out.name = String(line).replace(/\s+/g, ' ').trim(); return out; }
     var parts = String(line).split(/[\t,]/).map(function (x) { return x.replace(/\s+/g, ' ').trim(); });
     out.name = parts.shift() || '';
@@ -636,15 +652,15 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
   }
 
   PM.writeTou = function (t) {
-    var lines = ['*' + t.rankMethod + t.date + ' ' + t.title];
+    var plain = PM.plainText, lines = ['*' + t.rankMethod + plain(t.date) + ' ' + plain(t.title)];
     t.sections.forEach(function (sec) {
-      lines.push('*' + sec.name);
+      lines.push('*' + plain(sec.name));
       var hw = sec.highWord || { text: '', score: 0 };
       // As AuPair 6.16 writes it: 36 characters of text, then the score in 3 columns.
-      lines.push(padRight(String(hw.text || ''), 36) + padLeft(hw.text ? hw.score || 0 : 0, 3));
+      lines.push(padRight(plain(hw.text || ''), 36) + padLeft(hw.text ? hw.score || 0 : 0, 3));
       var drawn = PM.roundsDrawn(sec);
       sec.players.forEach(function (pl, p) {
-        var line = padRight(pl.name, 20);
+        var line = padRight(plain(pl.name), 20);
         // a hole in the middle is written as a designated loss so later rounds don't shift;
         // nothing is written after a player's last round (as a short line in the file was read)
         var lastR = pl.games.length;
@@ -1937,7 +1953,7 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
   var FORMAT = 'PairMaster event', FORMAT_VERSION = 1;
   var SKIP = { lastSavedName: true, lastBackupRounds: true };
 
-  PM.APP_VERSION = '1.7.3'; // filled in by build.py
+  PM.APP_VERSION = '1.7.4'; // filled in by build.py
 
   PM.writeEvent = function (t) {
     var copy = JSON.parse(JSON.stringify(t, function (k, v) { return SKIP[k] ? undefined : v; }));
@@ -2592,7 +2608,7 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
     $('add-sec').onclick = function () {
       var n = prompt('Name of the new division (e.g. B, ADVANCED, INTERMEDIATE):');
       if (!n) return;
-      var ns = PM.addSection(st.t, n.trim().toUpperCase().slice(0, 20)), first = st.t.sections[0];
+      var ns = PM.addSection(st.t, PM.plainText(n).trim().toUpperCase().slice(0, 20)), first = st.t.sections[0];
       if (first !== ns) { if (first.totalRounds) ns.totalRounds = first.totalRounds; if (first.prizes) ns.prizes = first.prizes; }
       st.sec = st.t.sections.length - 1; st.tab = 'players'; changed();
     };
@@ -2705,13 +2721,13 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
     main.innerHTML = h;
 
     $('t-date').onchange = function () { st.t.date = isoToDmy(this.value) || st.t.date; changed(); };
-    $('t-title').onchange = function () { st.t.title = this.value.trim(); changed(); };
+    $('t-title').onchange = function () { st.t.title = PM.plainText(this.value).trim(); changed(); };
     $('t-rank').onchange = function () { st.t.rankMethod = this.value; changed(); };
     function whole(v, lo, hi) { var n = parseInt(v, 10); return isNaN(n) ? undefined : Math.max(lo, Math.min(hi, n)); }
     $('t-forfeit').onchange = function () { var n = whole(this.value, 0, 999); if (n === undefined || n === 100) delete st.t.forfeitMargin; else st.t.forfeitMargin = n; changed(); };
     $('t-bye').onchange = function () { var n = whole(this.value, 0, 999); if (n === undefined || n === 1) delete st.t.byeSpread; else st.t.byeSpread = n; changed(); };
     $('t-cap').onchange = function () { var n = whole(this.value, 1, 999); if (n === undefined) delete st.t.spreadCap; else st.t.spreadCap = n; changed(); };
-    $('s-name').onchange = function () { s.name = this.value.trim().toUpperCase().slice(0, 20) || s.name; changed(); };
+    $('s-name').onchange = function () { s.name = PM.plainText(this.value).trim().toUpperCase().slice(0, 20) || s.name; changed(); };
     $('s-rounds').onchange = function () { setTotalRounds(s, this.value); };
     $('s-prizes').onchange = function () { var n = parseInt(this.value, 10); if (n > 0) s.prizes = Math.min(50, n); else delete s.prizes; changed(); };
     bindSetup();
@@ -2725,7 +2741,7 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
       st.t.sections.splice(st.sec, 1); st.sec = 0; changed();
     };
     function addName(n, school, klass, rating) {
-      n = n.replace(/\s+/g, ' ').trim();
+      n = PM.plainText(n).replace(/\s+/g, ' ').trim();
       school = String(school || '').replace(/\s+/g, ' ').trim().slice(0, 30);
       klass = String(klass || '').replace(/\s+/g, ' ').trim().slice(0, 20);
       if (!n) return;
@@ -2790,7 +2806,7 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
       };
     });
     main.querySelectorAll('[data-name]').forEach(function (inp) {
-      inp.onchange = function () { var v = this.value.replace(/\s+/g, ' ').trim(); if (v) s.players[+this.dataset.name].name = v.slice(0, 20); changed(); };
+      inp.onchange = function () { var v = PM.plainText(this.value).replace(/\s+/g, ' ').trim(); if (v) s.players[+this.dataset.name].name = v.slice(0, 20); changed(); };
     });
     main.querySelectorAll('[data-miss]').forEach(function (cb) {
       cb.onchange = function () { s.players[+this.dataset.miss].missing = this.checked; changed(); };
@@ -3278,7 +3294,7 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
     main.querySelectorAll('[data-ngself]').forEach(function (sel) {
       sel.onchange = function () { if (this.value) { PM.setNongame(s, r, +this.dataset.ngself, this.value); changed(); } };
     });
-    $('hw-text').onchange = function () { s.highWord = { text: this.value.replace(/\s+/g, ' ').trim(), score: (s.highWord || {}).score || 0 }; save(); };
+    $('hw-text').onchange = function () { s.highWord = { text: PM.plainText(this.value).replace(/\s+/g, ' ').trim(), score: (s.highWord || {}).score || 0 }; save(); };
     $('hw-score').onchange = function () { s.highWord = { text: (s.highWord || {}).text || '', score: parseInt(this.value, 10) || 0 }; save(); };
   }
 
