@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-uWlMIsZpfUm/oBOh3v43P4NO03HdGBEBaTsaE0qoX9o='; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-R8Lwp49ffPmq4lnj9AYP8xiZ9eAfYEGG0HPjCWVzEwg='; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
 <title>PairMaster</title>
 <style>
 :root {
@@ -146,7 +146,7 @@ body.board .board-playoff { margin: 0 0 18px; font-size: 30px; font-weight: 700;
 </head>
 <body>
 <header class="topbar no-print">
-  <div class="brand">PairMaster <span class="version">1.7.1</span></div>
+  <div class="brand">PairMaster <span class="version">1.7.2</span></div>
   <div class="event" id="event-label"></div>
   <div class="spacer"></div>
   <span class="saved" id="saved-label"></span>
@@ -1543,11 +1543,14 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
 
   // Result slips for a round: one per game, in table order (TSH tally slips). Byes and designated results get none.
   PM.resultSlips = function (t, si, round) {
-    var sec = t.sections[si], tables = PM.assignTables(t, round), out = [];
-    sec.players.forEach(function (pl, p) {
-      var g = PM.game(sec, p, round);
-      if (!g || g.opp === p || g.opp < p) return;
-      out.push({ table: tables[si + ':' + p] === undefined ? null : tables[si + ':' + p], a: p, b: g.opp, aFirst: !!g.first, bFirst: !!PM.game(sec, g.opp, round).first });
+    // The higher-ranked player (standings before this round, as on the Rounds tab) is on the left.
+    var sec = t.sections[si], tables = PM.assignTables(t, round), out = [], seen = {};
+    PM.standings(t, sec, round - 1).forEach(function (row) {
+      var p = row.idx, g = PM.game(sec, p, round);
+      if (!g || g.opp === p || seen[p]) return;
+      seen[p] = seen[g.opp] = true;
+      var tb = tables[si + ':' + p] !== undefined ? tables[si + ':' + p] : tables[si + ':' + g.opp];
+      out.push({ table: tb === undefined ? null : tb, a: p, b: g.opp, aFirst: !!g.first, bFirst: !!PM.game(sec, g.opp, round).first });
     });
     return out.sort(function (x, y) { return (x.table || 0) - (y.table || 0); });
   };
@@ -1920,7 +1923,7 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
   var FORMAT = 'PairMaster event', FORMAT_VERSION = 1;
   var SKIP = { lastSavedName: true, lastBackupRounds: true };
 
-  PM.APP_VERSION = '1.7.1'; // filled in by build.py
+  PM.APP_VERSION = '1.7.2'; // filled in by build.py
 
   PM.writeEvent = function (t) {
     var copy = JSON.parse(JSON.stringify(t, function (k, v) { return SKIP[k] ? undefined : v; }));
