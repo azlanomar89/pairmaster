@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-l45SGNaY4KU89yXpMONKayks0aQYXzP3iYHFX9MZsIo='; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-3pwY5uO6JEGROf8qQaE7Qne47r+W9/VquV8zJVJBvY8='; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
 <title>PairMaster</title>
 <style>
 :root {
@@ -146,7 +146,7 @@ body.board .board-playoff { margin: 0 0 18px; font-size: 30px; font-weight: 700;
 </head>
 <body>
 <header class="topbar no-print">
-  <div class="brand">PairMaster <span class="version">1.7.7</span></div>
+  <div class="brand">PairMaster <span class="version">1.7.8</span></div>
   <div class="event" id="event-label"></div>
   <div class="spacer"></div>
   <span class="saved" id="saved-label"></span>
@@ -191,6 +191,14 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
     var s = { name: name, highWord: { text: '', score: 0 }, players: [] };
     t.sections.push(s);
     return s;
+  };
+
+  // True when another division (not number except) already has this name, compared as it is shown and saved
+  // (capitals, plain letters, spaces trimmed). Two divisions with one name are mixed up by everything that finds a
+  // division by its name.
+  PM.divisionNameTaken = function (t, name, except) {
+    var key = function (x) { return PM.plainText(x).trim().toUpperCase(); }, k = key(name);
+    return t.sections.some(function (x, i) { return i !== except && key(x.name) === k; });
   };
 
   // Plain text for the .TOU (AuPair and the ratings officer read plain characters only): curly quotes and dashes
@@ -689,6 +697,7 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
   // after the name is 9 characters (" %4d%4d") starting with a space, which tells the two apart.
   var GAME_FIELDS = /^( [ \d]{3}\d[ +\-\d]{3}[\d-])+$/;
   function nameEnd(line) {
+    line = line.replace(/\s+$/, '');   // spaces at the end of a line (a file edited by hand) are not part of a game
     var b = byteIndex(line, 20);
     if (b >= Math.min(20, line.length)) return 20;   // plain text, or the whole line is the name
     var c = line.length > 20 && GAME_FIELDS.test(line.slice(20)), y = GAME_FIELDS.test(line.slice(b));
@@ -1984,7 +1993,7 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
   var FORMAT = 'PairMaster event', FORMAT_VERSION = 1;
   var SKIP = { lastSavedName: true, lastBackupRounds: true };
 
-  PM.APP_VERSION = '1.7.7'; // filled in by build.py
+  PM.APP_VERSION = '1.7.8'; // filled in by build.py
 
   PM.writeEvent = function (t) {
     var copy = JSON.parse(JSON.stringify(t, function (k, v) { return SKIP[k] ? undefined : v; }));
@@ -2160,6 +2169,16 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
   }
 
   // opts: { initials, hideSchools, when (text such as "10:30") }
+  // The division's part of an image file name: its name in plain letters and digits, made unique (U-12 and U12, or
+  // two divisions called A, would otherwise save over each other's pictures) by adding the division's number.
+  PM.divisionFileTag = function (t, si) {
+    function clean(x) { return PM.plainText(x.name).replace(/[^A-Za-z0-9]/g, ''); }
+    var mine = clean(t.sections[si]);
+    if (!mine) return 'DIV' + (si + 1);
+    var twin = t.sections.some(function (x, i) { return i !== si && clean(x).toUpperCase() === mine.toUpperCase(); });
+    return twin ? mine + '-' + (si + 1) : mine;
+  };
+
   PM.sharePages = function (t, si, opts) {
     opts = opts || {};
     var sec = t.sections[si], name = function (p) { return opts.initials ? PM.privateName(sec.players[p].name) : PM.displayName(sec.players[p].name); };
@@ -2639,6 +2658,7 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
     $('add-sec').onclick = function () {
       var n = prompt('Name of the new division (e.g. B, ADVANCED, INTERMEDIATE):');
       if (!n) return;
+      if (PM.divisionNameTaken(st.t, n)) { alert('There is already a division called ' + PM.plainText(n).trim().toUpperCase() + '. Choose another name.'); return; }
       var ns = PM.addSection(st.t, PM.plainText(n).trim().toUpperCase().slice(0, 20)), first = st.t.sections[0];
       if (first !== ns) { if (first.totalRounds) ns.totalRounds = first.totalRounds; if (first.prizes) ns.prizes = first.prizes; }
       st.sec = st.t.sections.length - 1; st.tab = 'players'; changed();
@@ -2758,7 +2778,11 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
     $('t-forfeit').onchange = function () { var n = whole(this.value, 0, 999); if (n === undefined || n === 100) delete st.t.forfeitMargin; else st.t.forfeitMargin = n; changed(); };
     $('t-bye').onchange = function () { var n = whole(this.value, 0, 999); if (n === undefined || n === 1) delete st.t.byeSpread; else st.t.byeSpread = n; changed(); };
     $('t-cap').onchange = function () { var n = whole(this.value, 1, 999); if (n === undefined) delete st.t.spreadCap; else st.t.spreadCap = n; changed(); };
-    $('s-name').onchange = function () { s.name = PM.plainText(this.value).trim().toUpperCase().slice(0, 20) || s.name; changed(); };
+    $('s-name').onchange = function () {
+      var v = PM.plainText(this.value).trim().toUpperCase().slice(0, 20);
+      if (v && PM.divisionNameTaken(st.t, v, st.sec)) { alert('There is already a division called ' + v + '. Choose another name.'); this.value = s.name; return; }
+      s.name = v || s.name; changed();
+    };
     $('s-rounds').onchange = function () { setTotalRounds(s, this.value); };
     $('s-prizes').onchange = function () { var n = parseInt(this.value, 10); if (n > 0) s.prizes = Math.min(50, n); else delete s.prizes; changed(); };
     bindSetup();
@@ -3744,7 +3768,7 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
     shareSecs().forEach(function (si) {
       PM.sharePages(st.t, si, o).forEach(function (pg) {
         var round = (/round (\d+)/.exec(pg.heading) || /after (\d+) round/.exec(pg.heading) || [])[1] || '0';
-        var base = PM.saveBase(st.t) + '-' + st.t.sections[si].name.replace(/[^A-Za-z0-9]/g, '') +
+        var base = PM.saveBase(st.t) + '-' + PM.divisionFileTag(st.t, si) +
           '-R' + ('0' + round).slice(-2) + '-' + (pg.kind === 'final' ? 'FINAL' : pg.kind) + (pg.pages > 1 ? '-' + pg.page + 'of' + pg.pages : '') + '.png';
         out.push({ page: pg, file: base });
       });
