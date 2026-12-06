@@ -50,6 +50,7 @@ up to 500 players and 60-player, 59-round events.
 
 ## Versions
 
+- **1.8**: game history: click a player's name in the standings to see every round on one screen (result, who started, both scores, opponent and their rank, running wins and spread, high/low/average score); click a round to go straight to that score to correct it. Looking at it never changes the event or the .TOU file. A file saved by a version before 1.7.4 with curly apostrophes in names now shows them plain as soon as it is opened, the same as the .TOU file.
 - **1.7.9**: a "Check for a newer version" link next to the version number (opens the download page only when clicked); a downloaded copy reminds you, about two months after it was made, to check for a newer version, without going online; "first name + initial" on share images gives players who would look the same a few more letters (MOHD AM., MOHD AR.); a .TOU with two divisions of the same name keeps each division's schools and finished notice apart.
 - **1.7.8**: fixes: two divisions can no longer have the same name; share images from divisions with similar names (U-12 and U12) no longer save over each other; a .TOU line ending in spaces (a file edited by hand) reads its names correctly.
 - **1.7.7**: fix: a .TOU saved by AuPair with names containing several special characters (for example names in Chinese characters) is read correctly; before, a score could be read as part of the name.

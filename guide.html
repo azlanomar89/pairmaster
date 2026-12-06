@@ -150,6 +150,8 @@ th { color: var(--muted); font-weight: 600; }
 <p>A player marked <b>Missing</b> is normally assumed to win no more games, so they can't stop someone clinching. If absent players sometimes come back at your events, tick <b>Missing players may come back</b>: they then count as able to win their remaining games.</p>
 
 <h2 id="standings">8. Standings</h2>
+<h3>Game history</h3>
+<p>Click a player's name in the standings to see their <b>game history</b> above the table: one line per round with the table, the result (<span class="starter">*</span> when they started), both scores, the opponent with the opponent's rank now, and their wins–losses and spread after that round. Byes, designated results and forfeits are written out, and a round with no score yet says <b>Not entered yet</b>. Under it: how many games they started, and their high, low and average score. Click any round to go to that round on the <b>Rounds &amp; scores</b> tab with the player's score box ready to correct; <b>← Back to … history</b> brings you back. Useful when a player says a score is wrong, or asks how they are doing. Looking at the history never changes anything: only a score you type on the Rounds &amp; scores tab changes the event and the <code>.TOU</code> file. <b>Close</b> hides it; it also closes when you change division.</p>
 <h3>Final results</h3>
 <p>When every result of a division's last round is in, a bar says <b>Division A is finished</b>. <b>Final results</b> opens a card at the top of the Standings tab: the champion, the prize places (players tied on wins and spread share a place), the special prizes from the prize list, then <b>everyone else</b> in final order, so every player sees their final place. If a playoff final for 1st and 2nd is still being played, the card says so instead of naming a champion. The card is worked out from the scores, so if you correct a score it changes with it; if the last round is no longer complete, the final results go away until it is.</p>
 <ul>
@@ -183,7 +185,7 @@ th { color: var(--muted); font-weight: 600; }
 <h2 id="tou">10. AuPair and ratings</h2>
 <p>PairMaster reads and writes AuPair 6.16 <code>.TOU</code> files exactly as AuPair does, so you can move a tournament between the two at any point, and send the file to your ratings officer as before.</p>
 <p><b>Before switching to AuPair mid-event</b>, make sure no game says “Needs an opponent”: give that player a pairing or a result first. AuPair itself garbles that marker when it reopens a file: the player then seems to play a high number such as 245. If you open such a file, PairMaster says so, shows that player as “Needs an opponent”, and you can pair them or give them a result.</p>
-<p>The <code>.TOU</code> file is plain text, as AuPair and the ratings officer expect: curly quotes (’ “) become straight (' "), long dashes become <code>-</code> and accents are dropped (é becomes e). Names and titles are made plain the same way as you type or paste them, so what you see is what goes in the file.</p>
+<p>The <code>.TOU</code> file is plain text, as AuPair and the ratings officer expect: curly quotes (’ “) become straight (' "), long dashes become <code>-</code> and accents are dropped (é becomes e). Names and titles are made plain the same way as you type or paste them, and when you open a file saved by an older version (before 1.7.4) that still has curly quotes, so what you see is what goes in the file.</p>
 <p>Before sending it for ratings, open <b>Print → Tools → Clean markers</b> to remove <code>@12</code>, <code>@R</code> and <code>(…)</code> notes from names.</p>
 <p>If you open a damaged <code>.TOU</code> file, PairMaster lists the problems it found (for example “opponent number 99 does not exist”) before opening it, and marks those games “Needs an opponent” so you can fix them.</p>
 
@@ -199,7 +201,7 @@ th { color: var(--muted); font-weight: 600; }
 <h3>How do I get a newer version?</h3>
 <p>A downloaded PairMaster never updates itself: it doesn't connect to the internet. The version you have is shown next to the name at the top. About two months after a copy was made, a note in the bar under the top says how old it is, as a reminder to check; it works out the age from your computer's date, without going online. <b>Not now</b> hides it for 30 days. Click <b>Check for a newer version</b> to see the newest one on the download page. To update: click <b>Save</b> in your current version, download the new zip and replace your old <code>PairMaster.html</code>, then open it (and, if your tournament isn't on screen, <b>Open</b> your <code>.pairmaster</code> file). Newer versions open files saved by older ones. Best between tournaments, not in the middle of one. The web page version (azlanomar89.github.io/pairmaster) is always the newest.</p>
 
-<p class="lead" style="margin-top:48px">PairMaster 1.7.9 by Mohamad Azlan Omar · free software under the MIT licence. Not affiliated with the authors of AuPair or TSH.</p>
+<p class="lead" style="margin-top:48px">PairMaster 1.8 by Mohamad Azlan Omar · free software under the MIT licence. Not affiliated with the authors of AuPair or TSH.</p>
 </main>
 </body>
 </html>

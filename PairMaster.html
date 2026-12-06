@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-ODNinSUpp4L+2oqPV1khFrGckRFhahu3bXn41b83CsY='; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-wZK86Vh45UJTGdIaHNnqLfCk0/XAxiFzGKWoiTSGOZE='; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
 <title>PairMaster</title>
 <style>
 :root {
@@ -145,11 +145,25 @@ body.board .board-playoff { margin: 0 0 18px; font-size: 30px; font-weight: 700;
 #readout-close { position: fixed; top: 14px; right: 16px; }
 @media (max-width: 760px) { .readout { padding: 20px 16px; } .readout p { font-size: 22px; } .readout .readout-last { font-size: 26px; } }
 
+/* game history (1.8) */
+.hist-link { color: inherit; text-decoration: none; border-bottom: 1px dotted var(--muted); }
+.hist-link:hover { color: var(--accent); border-bottom-color: var(--accent); }
+.card.history { border-left: 6px solid var(--accent); }
+.hist-row { cursor: pointer; }
+.hist-row:hover td { background: var(--bg); }
+.hist-row.pending td { color: var(--muted); }
+.hist-row .go { color: var(--muted); }
+tr.flash td { animation: flash 1.6s ease-out; }
+@keyframes flash { from { background: #ffd66b; } }
+@media print { .card.history, #hist-back { display: none; } .hist-link { border-bottom: 0; } }
+.hist-row:focus-visible td { outline: 2px solid var(--accent); outline-offset: -2px; }
+.card.history td.num { white-space: nowrap; }
+
 </style>
 </head>
 <body>
 <header class="topbar no-print">
-  <div class="brand">PairMaster <span class="version">1.7.9</span> <a class="update-link" id="btn-updates" href="https://github.com/azlanomar89/pairmaster/releases/latest" target="_blank" rel="noopener" title="Opens the PairMaster download page in your browser, where the newest version is listed. Nothing from your tournament is sent.">Check for a newer version</a></div>
+  <div class="brand">PairMaster <span class="version">1.8</span> <a class="update-link" id="btn-updates" href="https://github.com/azlanomar89/pairmaster/releases/latest" target="_blank" rel="noopener" title="Opens the PairMaster download page in your browser, where the newest version is listed. Nothing from your tournament is sent.">Check for a newer version</a></div>
   <div class="event" id="event-label"></div>
   <div class="spacer"></div>
   <span class="saved" id="saved-label"></span>
@@ -210,6 +224,18 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
     '\u201c': '"', '\u201d': '"', '\u201e': '"', '\u2033': '"', '\u2010': '-', '\u2011': '-', '\u2012': '-', '\u2013': '-',
     '\u2014': '-', '\u2212': '-', '\u2026': '...', '\u00a0': ' ', '\u2007': ' ', '\u202f': ' ', '\u00df': 'ss',
     '\u00e6': 'ae', '\u00c6': 'AE', '\u00f8': 'o', '\u00d8': 'O', '\u0131': 'i', '\u0141': 'L', '\u0142': 'l' };
+  // 1.8: a file saved before 1.7.4 may hold curly apostrophes and the like; make them plain when it is opened,
+  // so the screen shows what the .TOU will hold. Changes the tournament in place and returns it.
+  PM.plainEvent = function (t) {
+    t.title = PM.plainText(t.title); t.date = PM.plainText(t.date);
+    t.sections.forEach(function (s) {
+      s.name = PM.plainText(s.name);
+      if (s.highWord) s.highWord.text = PM.plainText(s.highWord.text);
+      s.players.forEach(function (pl) { pl.name = PM.plainText(pl.name); });
+    });
+    return t;
+  };
+
   PM.plainText = function (s) {
     s = String(s === undefined || s === null ? '' : s);
     if (!/[^\x20-\x7e\t\r\n]/.test(s)) return s;
@@ -1585,6 +1611,41 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
     return rows;
   };
 
+  // Game history (1.8): one player's event round by round, for the screen (like AuPair's Game history).
+  // Rows for drawn rounds only, from PM.scorecard so screen and printed scorecard agree, plus the opponent's
+  // current rank, the running losses and a summary. Read-only: it never changes the event.
+  var HISTORY_LABEL = { bye: 'Bye', dL: 'Designated loss (absent)', dD: 'Designated draw', fW: 'Forfeit win',
+    fL: 'Forfeit loss', pending: 'Not entered yet' };
+  PM.playerHistory = function (t, sec, p) {
+    var rankOf = {}, counted = 0, starts = 0, scores = [], done = PM.roundsComplete(sec), mine = null;
+    PM.standings(t, sec, done).forEach(function (x) { rankOf[x.idx] = x.rank; if (x.idx === p) mine = x; });
+    var rows = PM.scorecard(t, sec, p).filter(function (c) { return c.result !== ''; }).map(function (c) {
+      var played = c.result === 'W' || c.result === 'L' || c.result === 'T';
+      if (c.wins !== null) counted++;
+      if (played) { scores.push(c.score); if (c.first) starts++; }
+      return {
+        round: c.round, table: c.table, opp: c.opp, oppRank: c.opp === null ? null : rankOf[c.opp],
+        first: c.first, score: c.score, oppScore: c.oppScore, result: c.result,
+        label: c.result === 'pending' && c.opp === null ? 'Needs an opponent' : HISTORY_LABEL[c.result] || '',
+        wins: c.wins, losses: c.wins === null ? null : counted - c.wins, spread: c.spread
+      };
+    });
+    var last = rows.filter(function (x) { return x.wins !== null; }).pop();
+    var n = scores.length;
+    return {
+      rank: rankOf[p],
+      // As the standings table shows it: complete rounds only (a round being entered is not counted yet).
+      standing: { after: done, rank: rankOf[p], wins: mine ? mine.wins : 0, losses: mine ? mine.losses : 0, spread: mine ? mine.spread : 0 },
+      rows: rows,
+      summary: {
+        wins: last ? last.wins : 0, losses: last ? last.losses : 0, spread: last ? last.spread : 0,
+        starts: starts, played: n,
+        high: n ? Math.max.apply(null, scores) : null, low: n ? Math.min.apply(null, scores) : null,
+        average: n ? Math.round(scores.reduce(function (a, b) { return a + b; }, 0) / n) : null
+      }
+    };
+  };
+
   // Results still to come in a round: games without both scores (with their table) and players who need an
   // opponent (table null). For the "who is missing?" list; sorted by table.
   PM.missingGames = function (t, si, round) {
@@ -1999,8 +2060,8 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
   var FORMAT = 'PairMaster event', FORMAT_VERSION = 1;
   var SKIP = { lastSavedName: true, lastBackupRounds: true };
 
-  PM.APP_VERSION = '1.7.9'; // filled in by build.py
-  PM.APP_BUILT = '2026-12-03';     // the day this copy was built (YYYY-MM-DD), filled in by build.py
+  PM.APP_VERSION = '1.8'; // filled in by build.py
+  PM.APP_BUILT = '2026-12-06';     // the day this copy was built (YYYY-MM-DD), filled in by build.py
 
   // An offline reminder for an old copy (PairMaster never checks the internet itself). builtIso: the build day;
   // now and snoozeUntil in ms. A note from 60 days after the build, unless "Not now" was chosen until later.
@@ -2293,7 +2354,7 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
   var STORE_KEY = 'pairmaster.current';
   var ONLINE_GUIDE = 'https://azlanomar89.github.io/pairmaster/guide.html';
   var $ = function (id) { return document.getElementById(id); };
-  var st = { t: null, sec: 0, round: 1, tab: 'players', printWhat: 'pairings', printSecs: 'all', standRound: null, printRound: null, printWithStandings: true };
+  var st = { t: null, sec: 0, round: 1, tab: 'players', printWhat: 'pairings', printSecs: 'all', standRound: null, printRound: null, printWithStandings: true, history: null, historyBack: null, focusScore: null };
   var undoLog = PM.makeUndo(60);
   var draft = { method: 'australian', firstRound: 'q13', freshStart: 1, gibUntick: {}, gibChoice: {}, planOverride: {}, planNote: '', finalSeen: {} };
 
@@ -2312,6 +2373,15 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
   function isoToDmy(s) { var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s || ''); return m ? m[3] + '.' + m[2] + '.' + m[1] : ''; }
   function fmtSigned(n) { return n > 0 ? '+' + n : String(n); }
   function fmtWins(w) { return PM.fmtWins(w); }
+  // Game history (1.8): { sec, secName, p, name } of the player shown, or null. It stays valid only while that
+  // division is current and that player is still at that place, so a deleted player or another event closes it.
+  function historyRef(p) { return { sec: st.sec, secName: sec().name, p: p, name: sec().players[p].name }; }
+  function historyValid(h) {
+    if (!h || h.sec !== st.sec) return null;
+    var s = st.t.sections[h.sec], pl = s && s.name === h.secName ? s.players[h.p] : null;
+    return pl && pl.name === h.name ? h : null;
+  }
+  function closeHistory() { st.history = st.historyBack = null; st.focusScore = null; }
   function forfeitMargin() { return Number.isInteger(st.t.forfeitMargin) ? st.t.forfeitMargin : 100; }
   // Label for a game against yourself: bye, designated result or forfeit (with its margin).
   function nongameLabel(g, style) {
@@ -2373,7 +2443,7 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
       if (!raw) return false;
       var d = JSON.parse(raw);
       if (!d || !PM.validTournament(d.t)) throw new Error('damaged');
-      st.t = d.t; st.sec = d.sec || 0; st.round = d.round || 1; st.tab = d.tab || 'players';
+      st.t = PM.plainEvent(d.t); st.sec = d.sec || 0; st.round = d.round || 1; st.tab = d.tab || 'players';
       undoLog.reset(st.t);
       return true;
     } catch (e) {
@@ -2431,7 +2501,7 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
   function freshTournament() {
     st.t = PM.newTournament(todayDMY(), 'New tournament', 'M');
     PM.addSection(st.t, 'A');
-    st.sec = 0; st.round = 1; st.tab = 'players';
+    st.sec = 0; st.round = 1; st.tab = 'players'; closeHistory();
   }
 
   // ---------- .TOU files: saved into a chosen folder (Chrome/Edge), else downloaded ----------
@@ -2532,7 +2602,7 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
   }
   function openEventText(fname, text) {
     try {
-      var t = PM.parseEvent(text);
+      var t = PM.plainEvent(PM.parseEvent(text));   // 1.8: curly apostrophes from older files made plain
       if (!confirm('Open ' + fname + '? The tournament on screen will be replaced.')) return;
       t.lastBackupRounds = t.sections.reduce(function (n, s) { return n + PM.roundsComplete(s); }, 0);
       t.setupAsked = true;
@@ -2540,12 +2610,12 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
       t.lastSavedName = stem.slice(0, 8);
       if (!t.fileBase) t.fileBase = (PM.baseFromName(stem, PM.latestRoundDrawn(t)) || PM.saveBase(t)).slice(0, 8);
       undoLog.markReplace(st.t);
-      st.t = t; st.sec = 0; st.round = defaultRound(t.sections[0]); st.tab = 'round'; changed();
+      st.t = t; st.sec = 0; st.round = defaultRound(t.sections[0]); st.tab = 'round'; closeHistory(); changed();
     } catch (e) { alert('Could not open ' + fname + ': ' + e.message); }
   }
   function openTouText(fname, text) {
     try {
-      var t = PM.parseTou(text);
+      var t = PM.plainEvent(PM.parseTou(text));
       if (!t.sections.length) throw new Error('No divisions found in this file.');
       var warn = PM.lastParseWarnings || [];
       if (!confirm('Open ' + fname + '? The tournament on screen will be replaced.' +
@@ -2560,7 +2630,7 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
       t.fileBase = (PM.baseFromName(touStem, PM.latestRoundDrawn(t)) || PM.saveBase(t)).slice(0, 8);
       PM.carrySchools(st.t, t);
       undoLog.markReplace(st.t);
-      st.t = t; st.sec = 0; st.round = defaultRound(t.sections[0]); st.tab = 'round'; changed();
+      st.t = t; st.sec = 0; st.round = defaultRound(t.sections[0]); st.tab = 'round'; closeHistory(); changed();
     } catch (e) { alert('Could not open ' + fname + ': ' + e.message); }
   }
   async function openTou() {
@@ -2714,7 +2784,7 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
         ' <span class="hint">(' + s.players.length + ')</span></button>';
     }).join('') + '<button class="small" id="add-sec">+ Add division</button>';
     bar.querySelectorAll('[data-sec]').forEach(function (b) {
-      b.onclick = function () { st.sec = +b.dataset.sec; st.round = defaultRound(sec()); st.standRound = null; changed(); };
+      b.onclick = function () { st.sec = +b.dataset.sec; st.round = defaultRound(sec()); st.standRound = null; closeHistory(); changed(); };
     });
     $('add-sec').onclick = function () {
       var n = prompt('Name of the new division (e.g. B, ADVANCED, INTERMEDIATE):');
@@ -3101,7 +3171,9 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
     var firstOpts = PM.FIRST_ROUND.map(function (m) { return '<option value="' + m.id + '"' + (m.id === draft.firstRound ? ' selected' : '') + '>' + m.label + '</option>'; }).join('');
     var missing = s.players.filter(function (pl) { return pl.missing; }).map(function (pl) { return esc(PM.displayName(pl.name)); });
 
-    var h = '<div class="card"><h2>Draw – Division ' + esc(s.name) + '</h2>' +
+    st.historyBack = historyValid(st.historyBack);
+    var back = st.historyBack ? '<div class="row"><button id="hist-back" class="small">← Back to ' + nm(s, st.historyBack.p) + '\'s history</button></div>' : '';
+    var h = back + '<div class="card"><h2>Draw – Division ' + esc(s.name) + '</h2>' +
       '<p class="hint">' + complete + ' round' + (complete === 1 ? '' : 's') + ' complete, ' + drawn + ' drawn' +
       (s.totalRounds > 0 ? ', ' + s.totalRounds + ' in all.' : '. Enter the total rounds on the Players tab to get the final results when the event ends.') + '</p>' +
       (nextR > drawn ? gibsonAlertBlock(s, nextR) : '') +
@@ -3136,7 +3208,7 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
     h += '</div>' + (r <= drawn ? '<div id="r-missing" class="missing-list"' + (st.showMissing ? '' : ' hidden') + '></div>' : '');
     if (r > drawn) {
       h += '<p class="hint">Round ' + r + ' has not been drawn yet.</p></div>';
-      main.innerHTML = h; bindDraw(s); return;
+      main.innerHTML = h; bindDraw(s); bindHistoryBack(); return;
     }
     var tables = PM.assignTables(st.t, r);
     var order = PM.standings(st.t, s, r - 1).map(function (x) { return x.idx; });
@@ -3197,6 +3269,23 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
     main.innerHTML = h;
     bindDraw(s);
     bindRound(s, r);
+    bindHistoryBack();
+    if (st.focusScore !== null) {
+      var fp = st.focusScore, box = main.querySelector('[data-score="' + fp + '"]');
+      st.focusScore = null;
+      if (box) { box.focus(); box.select(); if (box.scrollIntoView) box.scrollIntoView({ block: 'center' }); }
+      else {
+        var row = Array.prototype.filter.call(main.querySelectorAll('tr'), function (tr) { return tr.querySelector('[data-ngself="' + fp + '"]'); })[0];
+        if (row) { row.classList.add('flash'); if (row.scrollIntoView) row.scrollIntoView({ block: 'center' }); }
+      }
+    }
+  }
+  function bindHistoryBack() {
+    if (!$('hist-back')) return;
+    $('hist-back').onclick = function () {
+      st.history = st.historyBack; st.historyBack = null; st.tab = 'standings'; render();
+      var c = $('history-card'); if (c && c.scrollIntoView) c.scrollIntoView({ block: 'start' });
+    };
   }
 
   function bindDraw(s) {
@@ -3425,7 +3514,7 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
     var tip = m > 0 ? 'Up ' + m + (m === 1 ? ' place' : ' places') : m < 0 ? 'Down ' + (-m) + (m === -1 ? ' place' : ' places') : 'Same place';
     return '<td class="num ' + cls + '" title="' + tip + '">' + PM.moveLabel(m) + '</td>';
   }
-  function standingsTable(s, upTo) {
+  function standingsTable(s, upTo, links) {
     var key = st.t.rankMethod === 'A' ? 'total' : 'spread';
     var rows = PM.standings(st.t, s, upTo), anyBye = false;
     var moves = PM.rankMoves(st.t, s, upTo);
@@ -3438,7 +3527,7 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
         w = fmtWins(x.wins - x.byeWins) + '<sup>(+' + fmtWins(x.byeWins) + ')</sup>';
         if (key === 'spread') sp = fmtSigned(x.spread - x.byeSpread) + '<sup>(' + fmtSigned(x.byeSpread) + ')</sup>';
       }
-      h += '<tr><td class="num">' + x.rank + '</td>' + moveCell(moves, x.idx) + '<td>' + nm(s, x.idx) + (s.players[x.idx].missing ? ' <span class="hint">(missing)</span>' : '') +
+      h += '<tr><td class="num">' + x.rank + '</td>' + moveCell(moves, x.idx) + '<td>' + (links ? '<a href="#" class="hist-link" data-hist="' + x.idx + '" title="Show this player\'s game history">' + nm(s, x.idx) + '</a>' : nm(s, x.idx)) + (s.players[x.idx].missing ? ' <span class="hint">(missing)</span>' : '') +
         '</td><td class="num">' + w + '</td><td class="num">' + fmtWins(x.losses) + '</td><td class="num">' + sp + '</td><td class="num">' + x.games + '</td>' +
         '<td class="num"' + (Math.abs(x.firsts - x.seconds) >= 2 ? ' title="Two or more off an even split"><b>' + x.firsts + '–' + x.seconds + '</b>' : '>' + x.firsts + '–' + x.seconds) + '</td></tr>';
     });
@@ -3451,16 +3540,62 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
     return '<p>' + (hg.score ? '<b>High game:</b> ' + esc(hg.names.join(', ')) + ' ' + hg.score : '') +
       (hw.score ? ' &nbsp; <b>High word:</b> ' + esc(hw.text) + ' ' + hw.score : '') + '</p>';
   }
+  function historyResult(x) {
+    if (x.label) return x.label;
+    return x.result + (x.first ? '<span class="starter">*</span>' : '');
+  }
+  function historyCard(s) {
+    var h = st.history = historyValid(st.history);
+    if (!h) return '';
+    var hi = PM.playerHistory(st.t, s, h.p), sm = hi.summary, sd = hi.standing;
+    var out = '<div class="card history" id="history-card"><div class="row"><h2 style="margin:0">Game history – ' + nm(s, h.p) + '</h2>' +
+      '<span class="hint">' + (sd.after ? 'Rank ' + sd.rank + ' after round ' + sd.after + ' · ' + fmtWins(sd.wins) + '–' + fmtWins(sd.losses) + ' · ' + fmtSigned(sd.spread) : 'No round finished yet') + '</span>' +
+      '<span class="spacer"></span><button id="hist-close" class="small">Close</button></div>';
+    if (!hi.rows.length) return out + '<p class="hint">No rounds drawn yet.</p></div>';
+    out += '<table><thead><tr><th class="num">Round</th><th class="num">Table</th><th>Result</th><th class="num">Score</th><th>Opponent (rank now)</th>' +
+      '<th class="num">W–L</th><th class="num">Spread</th><th></th></tr></thead><tbody>';
+    hi.rows.forEach(function (x) {
+      var score = x.score !== null && x.oppScore !== null && !x.label ? x.score + '–' + x.oppScore : '';
+      var opp = x.opp === null ? '' : nm(s, x.opp) + (x.oppRank ? ' <span class="hint">(' + x.oppRank + ')</span>' : '');
+      out += '<tr class="hist-row' + (x.result === 'pending' ? ' pending' : '') + '" data-goto="' + x.round + '" tabindex="0" title="Go to round ' + x.round + ' on the Scores tab">' +
+        '<td class="num">' + x.round + '</td><td class="num">' + (x.table || '') + '</td><td>' + historyResult(x) + '</td><td class="num">' + score + '</td>' +
+        '<td>' + opp + '</td><td class="num">' + (x.wins === null ? '' : fmtWins(x.wins) + '–' + fmtWins(x.losses)) + '</td>' +
+        '<td class="num">' + (x.spread === null ? '' : fmtSigned(x.spread)) + '</td><td class="go">▸</td></tr>';
+    });
+    out += '</tbody></table><p class="hint">' + [sm.played ? 'Starts ' + sm.starts + '/' + sm.played : '',
+      sm.high !== null ? 'High ' + sm.high : '', sm.low !== null ? 'Low ' + sm.low : '', sm.average !== null ? 'Average ' + sm.average : '']
+      .filter(Boolean).join(' · ') + (sm.played ? ' · ' : '') + '<span class="starter">*</span> = started. Click a round to go to its score.</p></div>';
+    return out;
+  }
+  function bindHistory(s) {
+    var main = $('main');
+    main.querySelectorAll('[data-hist]').forEach(function (a) {
+      a.onclick = function (e) {
+        e.preventDefault();
+        st.history = historyRef(+a.dataset.hist); st.historyBack = null; render();
+        var c = $('history-card'); if (c && c.scrollIntoView) c.scrollIntoView({ block: 'start' });
+      };
+    });
+    if ($('hist-close')) $('hist-close').onclick = function () { closeHistory(); render(); };
+    main.querySelectorAll('[data-goto]').forEach(function (tr) {
+      tr.onclick = function () {
+        st.historyBack = st.history; st.focusScore = st.history.p;
+        st.round = +tr.dataset.goto; st.tab = 'round'; render();
+      };
+      tr.onkeydown = function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); tr.onclick(); } };
+    });
+  }
   function renderStandings(main) {
     var s = sec(), complete = PM.roundsComplete(s), drawn = PM.roundsDrawn(s);
     var upTo = st.standRound === null ? complete : Math.min(st.standRound, drawn);
     var opts = '';
     for (var i = 0; i <= drawn; i++) opts += '<option value="' + i + '"' + (i === upTo ? ' selected' : '') + '>After round ' + i + (i > complete ? ' (incomplete)' : '') + '</option>';
     var showFinal = PM.divisionFinished(s) && upTo >= s.totalRounds;
-    main.innerHTML = (showFinal ? finalCard(s, st.sec) : '') + '<div class="card"><div class="row"><h2 style="margin:0">Standings – Division ' + esc(s.name) + '</h2><select id="st-pick">' + opts + '</select>' +
+    main.innerHTML = (showFinal ? finalCard(s, st.sec) : '') + historyCard(s) + '<div class="card"><div class="row"><h2 style="margin:0">Standings – Division ' + esc(s.name) + '</h2><select id="st-pick">' + opts + '</select>' +
       '<span class="spacer"></span><button id="st-board" class="small" title="Opens large standings in a new window for the hall screen; they update as you enter scores">Projector view ↗</button></div>' +
-      standingsTable(s, upTo) + highLines(s) + '</div>' + playoffCard(s);
+      standingsTable(s, upTo, true) + highLines(s) + '</div>' + playoffCard(s);
     $('st-pick').onchange = function () { st.standRound = +this.value; render(); };
+    bindHistory(s);
     bindFinal(s, st.sec);
     bindPlayoff(s);
     $('st-board').onclick = function () { window.open(location.href.split('#')[0] + (practice ? '#scoreboard-practice' : '#scoreboard'), 'pairmaster-board'); };
@@ -3951,14 +4086,14 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
   // ---------- top bar ----------
   // ---------- practice mode (dry run) ----------
   function startPractice(fresh) {
-    practice = true;
+    practice = true; closeHistory();
     if (fresh || !load()) { st.t = PM.sampleTournament(); st.sec = 0; st.round = 1; st.tab = 'players'; }
     st.t.title = st.t.title || 'Practice tournament';
     undoLog.reset(st.t); document.body.classList.add('practicing'); changed();
     flash('Practice started: try the Players, Rounds & scores, Standings and Print tabs');
   }
   function leavePractice() {
-    practice = false; document.body.classList.remove('practicing');
+    practice = false; closeHistory(); document.body.classList.remove('practicing');
     if (!load()) freshTournament();
     undoLog.reset(st.t); render(); renderUndo();
     flash('Back to your real tournament');
