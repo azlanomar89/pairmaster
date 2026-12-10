@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-wZK86Vh45UJTGdIaHNnqLfCk0/XAxiFzGKWoiTSGOZE='; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-Q6r+HA7mvl+f1HTyYDFRWxaYMw8gGj/F9E/4gzkrvss='; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
 <title>PairMaster</title>
 <style>
 :root {
@@ -163,7 +163,7 @@ tr.flash td { animation: flash 1.6s ease-out; }
 </head>
 <body>
 <header class="topbar no-print">
-  <div class="brand">PairMaster <span class="version">1.8</span> <a class="update-link" id="btn-updates" href="https://github.com/azlanomar89/pairmaster/releases/latest" target="_blank" rel="noopener" title="Opens the PairMaster download page in your browser, where the newest version is listed. Nothing from your tournament is sent.">Check for a newer version</a></div>
+  <div class="brand">PairMaster <span class="version">1.8.1</span> <a class="update-link" id="btn-updates" href="https://github.com/azlanomar89/pairmaster/releases/latest" target="_blank" rel="noopener" title="Opens the PairMaster download page in your browser, where the newest version is listed. Nothing from your tournament is sent.">Check for a newer version</a></div>
   <div class="event" id="event-label"></div>
   <div class="spacer"></div>
   <span class="saved" id="saved-label"></span>
@@ -306,7 +306,7 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
     if (g.opp === p) {
       if (g.rawOpp) return null; // AuPair left this player without an opponent: needs a pairing
       var k = g.nongame || 'D';
-      var bye = t && Number.isInteger(t.byeSpread) ? t.byeSpread : 1;
+      var bye = PM.byeSpreadOf(t);
       return {
         win: k === 'W' ? 1 : k === 'D' ? 0.5 : 0,
         spread: g.margin !== undefined && k !== 'D' ? (k === 'W' ? g.margin : -g.margin) : k === 'W' ? bye : 0,
@@ -326,10 +326,59 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
 
   // Player p forfeits round r (WESPA Rule 2.3.6, e.g. lateness): the opponent wins by the tournament's
   // forfeit margin (default 100), p loses by it. Neither counts for ratings; both are recorded at once.
+  // WESPA Rule 2.3.6: 100, which the director may increase but not lower (a value under 100 from an older file counts as 100).
+  PM.FORFEIT_MIN = 100;
+  PM.forfeitMarginOf = function (t) {
+    return t && Number.isInteger(t.forfeitMargin) && t.forfeitMargin >= PM.FORFEIT_MIN ? t.forfeitMargin : PM.FORFEIT_MIN;
+  };
+  // A bye or designated win counts as a win by 1 (AuPair) or 100 (MSA). The director chooses (1.8.1): nothing is
+  // assumed for a new event, and a round that gives a bye is not drawn until it is chosen. Another value from an
+  // older file is kept. byeSpreadOf still gives 1 for an unchosen event so nothing breaks (it can't hold byes then).
+  PM.BYE_SPREADS = [1, 100];
+  PM.byeChosen = function (t) { return !!t && Number.isInteger(t.byeSpread); };
+  PM.byeSpreadOf = function (t) { return PM.byeChosen(t) ? t.byeSpread : 1; };
+  PM.byeChoiceNeeded = function (t, sec) {
+    return !PM.byeChosen(t) && sec.players.filter(function (pl) { return !pl.missing; }).length % 2 === 1;
+  };
+  // An event saved before 1.8.1, or an AuPair .TOU, that already has a bye or designated win was scored at +1:
+  // keep that, so its standings don't change on opening. Forfeits have their own margin and don't count here.
+  PM.adoptOldByes = function (t) {
+    if (PM.byeChosen(t)) return t;
+    var any = t.sections.some(function (s) {
+      return s.players.some(function (pl, p) {
+        return pl.games.some(function (g) { return g && g.opp === p && g.nongame === 'W' && !g.forfeit && g.margin === undefined; });
+      });
+    });
+    if (any) t.byeSpread = 1;
+    return t;
+  };
+
+  // WESPA Rule 5.3.3: a player 10 minutes over time loses. The opponent's score stays; take 100 off the forfeiter's
+  // score; if the opponent then wins by 100 or more, record that, else record the opponent's score minus 100; if the
+  // forfeiter's score is then negative (or under 10, see below), add 100 to both. Returns the scores for the result slip.
+  PM.overtimeForfeitScores = function (forfeiter, opponent) {
+    var f = forfeiter - 100, o = opponent;
+    if (o - f < 100) f = o - 100;
+    // The rule adds 100 to both when the forfeiter's score is negative. A score under 10 is "not entered" for
+    // PairMaster and AuPair's reader, so the same adjustment is made for 0-9 too; the margin is unchanged.
+    while (f < PM.MIN_SCORE && o < 10000) { f += 100; o += 100; }
+    return { forfeiter: f, opponent: o };
+  };
+  // Enters an overtime forfeit as the played game it is (rated as usual). Scores as they stood when the game stopped.
+  PM.setOvertimeForfeit = function (sec, round, p, forfeiterScore, opponentScore) {
+    var g = PM.game(sec, p, round);
+    if (!g || g.opp === p) throw new Error('An overtime forfeit needs a paired game.');
+    var a = Number(forfeiterScore), b = Number(opponentScore);
+    if (!Number.isInteger(a) || !Number.isInteger(b) || a < 0 || b < 0) throw new Error('Enter both scores as whole numbers.');
+    var r = PM.overtimeForfeitScores(a, b);
+    PM.setScore(sec, round, p, r.forfeiter); PM.setScore(sec, round, g.opp, r.opponent);
+    return r;
+  };
+
   PM.setForfeit = function (t, sec, round, p) {
     var g = PM.game(sec, p, round);
     if (!g || g.opp === p) throw new Error('A forfeit needs a paired game.');
-    var q = g.opp, m = t && Number.isInteger(t.forfeitMargin) && t.forfeitMargin >= 0 ? t.forfeitMargin : 100;
+    var q = g.opp, m = PM.forfeitMarginOf(t);
     sec.players[q].games[round - 1] = { opp: q, score: 0, first: false, nongame: 'W', forfeit: true, margin: m };
     sec.players[p].games[round - 1] = { opp: p, score: 0, first: false, nongame: 'L', forfeit: true, margin: m };
   };
@@ -2060,8 +2109,8 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
   var FORMAT = 'PairMaster event', FORMAT_VERSION = 1;
   var SKIP = { lastSavedName: true, lastBackupRounds: true };
 
-  PM.APP_VERSION = '1.8'; // filled in by build.py
-  PM.APP_BUILT = '2026-12-06';     // the day this copy was built (YYYY-MM-DD), filled in by build.py
+  PM.APP_VERSION = '1.8.1'; // filled in by build.py
+  PM.APP_BUILT = '2026-12-11';     // the day this copy was built (YYYY-MM-DD), filled in by build.py
 
   // An offline reminder for an old copy (PairMaster never checks the internet itself). builtIso: the build day;
   // now and snoozeUntil in ms. A note from 60 days after the build, unless "Not now" was chosen until later.
@@ -2109,6 +2158,7 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
   // A made-up event: division A (14 players, schools on) and division B (9 players, so someone gets a bye).
   PM.sampleTournament = function () {
     var t = PM.newTournament('', 'Practice tournament', 'M');
+    t.byeSpread = 1;   // practice never stops to ask for the bye value
     var a = PM.addSection(t, 'A'), b = PM.addSection(t, 'B');
     a.avoidSameSchool = true;
     for (var i = 0; i < 14; i++) {
@@ -2382,7 +2432,19 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
     return pl && pl.name === h.name ? h : null;
   }
   function closeHistory() { st.history = st.historyBack = null; st.focusScore = null; }
-  function forfeitMargin() { return Number.isInteger(st.t.forfeitMargin) ? st.t.forfeitMargin : 100; }
+  function forfeitMargin() { return PM.forfeitMarginOf(st.t); }
+  function byeNeededText() {
+    return 'Choose what a bye or designated win counts for first: a win by 1 (as in AuPair) or by 100 (the MSA norm). ' +
+      'As the tournament director, this is your decision; PairMaster does not assume one.';
+  }
+  function byeOptions() {
+    var chosen = PM.byeChosen(st.t), cur = chosen ? st.t.byeSpread : null, list = PM.BYE_SPREADS.slice();
+    if (chosen && list.indexOf(cur) < 0) list.push(cur);   // another value from an older file stays until changed
+    return (chosen ? '' : '<option value="" selected disabled>Choose…</option>') + list.map(function (n) {
+      return '<option value="' + n + '"' + (n === cur ? ' selected' : '') + '>' + n +
+        (n === 1 ? ' (AuPair)' : n === 100 ? ' (MSA norm)' : ' (from this file)') + '</option>';
+    }).join('');
+  }
   // Label for a game against yourself: bye, designated result or forfeit (with its margin).
   function nongameLabel(g, style) {
     if (g.margin !== undefined && g.nongame !== 'D') return (g.nongame === 'W' ? 'Forfeit win (+' : 'Forfeit loss (−') + g.margin + ')';
@@ -2443,7 +2505,7 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
       if (!raw) return false;
       var d = JSON.parse(raw);
       if (!d || !PM.validTournament(d.t)) throw new Error('damaged');
-      st.t = PM.plainEvent(d.t); st.sec = d.sec || 0; st.round = d.round || 1; st.tab = d.tab || 'players';
+      st.t = PM.adoptOldByes(PM.plainEvent(d.t)); st.sec = d.sec || 0; st.round = d.round || 1; st.tab = d.tab || 'players';
       undoLog.reset(st.t);
       return true;
     } catch (e) {
@@ -2602,7 +2664,7 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
   }
   function openEventText(fname, text) {
     try {
-      var t = PM.plainEvent(PM.parseEvent(text));   // 1.8: curly apostrophes from older files made plain
+      var t = PM.adoptOldByes(PM.plainEvent(PM.parseEvent(text)));   // 1.8: curly apostrophes made plain; 1.8.1: older byes keep +1
       if (!confirm('Open ' + fname + '? The tournament on screen will be replaced.')) return;
       t.lastBackupRounds = t.sections.reduce(function (n, s) { return n + PM.roundsComplete(s); }, 0);
       t.setupAsked = true;
@@ -2615,7 +2677,7 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
   }
   function openTouText(fname, text) {
     try {
-      var t = PM.plainEvent(PM.parseTou(text));
+      var t = PM.adoptOldByes(PM.plainEvent(PM.parseTou(text)));
       if (!t.sections.length) throw new Error('No divisions found in this file.');
       var warn = PM.lastParseWarnings || [];
       if (!confirm('Open ' + fname + '? The tournament on screen will be replaced.' +
@@ -2820,6 +2882,8 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
     return '<div class="card setup" id="setup-panel"><h2>Before you start</h2>' +
       '<div class="row"><label>How many rounds will this tournament have?</label><input id="su-rounds" type="number" min="1" style="width:70px"></div>' +
       '<div class="row"><label>How many places get prizes? <span class="hint">(optional)</span></label><input id="su-prizes" type="number" min="1" max="50" style="width:70px"></div>' +
+      '<div class="row"><label>A bye or designated win counts as a win by</label><select id="su-bye">' + byeOptions() + '</select>' +
+      '<span class="hint">You decide: 1 as in AuPair, or 100, the MSA norm.</span></div>' +
       '<p class="hint">PairMaster uses these for the draw plan, Gibsonization, the prize list and the final results when the last round is finished. You can change them later on this tab.</p>' +
       '<div class="row"><button id="su-done" class="primary">Done</button><button id="su-skip">Skip – I\'ll set these later</button></div></div>';
   }
@@ -2831,6 +2895,7 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
         if (r > 0) setTotalRoundsQuiet(x, r);
         if (pz > 0) x.prizes = Math.min(50, pz);
       });
+      var by = parseInt($('su-bye').value, 10); if (Number.isInteger(by)) st.t.byeSpread = by;
       st.t.setupAsked = true; changed();
     };
     $('su-skip').onclick = function () { st.t.setupAsked = true; changed(); };
@@ -2846,12 +2911,12 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
       '<label>Title</label><input id="t-title" size="34" value="' + esc(st.t.title) + '">' +
       '<label>Rank ties by</label><select id="t-rank"><option value="M"' + (st.t.rankMethod === 'M' ? ' selected' : '') +
       '>Spread (margin)</option><option value="A"' + (st.t.rankMethod === 'A' ? ' selected' : '') + '>Total score (aggregate)</option></select>' +
-      '</div><details><summary class="hint">Scoring rules: forfeit ' + forfeitMargin() + ', bye +' + (Number.isInteger(st.t.byeSpread) ? st.t.byeSpread : 1) +
+      '</div><details' + (PM.byeChosen(st.t) ? '' : ' open') + '><summary class="hint">Scoring rules: forfeit ' + forfeitMargin() + ', bye ' + (PM.byeChosen(st.t) ? '+' + st.t.byeSpread : 'not chosen yet') +
       (st.t.spreadCap ? ', spread cap ' + st.t.spreadCap : '') + '</summary>' +
-      '<div class="row"><label title="WESPA Rule 2.3.6: a game forfeited for lateness is a win by 100 for the opponent">Forfeit: opponent wins by</label>' +
-      '<input id="t-forfeit" type="number" min="0" max="999" style="width:70px" value="' + forfeitMargin() + '">' +
-      '<label>Bye or designated win counts as a win by</label><input id="t-bye" type="number" min="0" max="999" style="width:70px" value="' +
-      (Number.isInteger(st.t.byeSpread) ? st.t.byeSpread : 1) + '">' +
+      '<div class="row"><label title="WESPA Rule 2.3.6: a game forfeited for lateness is a win by 100 for the opponent. The director may raise it, not lower it.">Forfeit: opponent wins by</label>' +
+      '<input id="t-forfeit" type="number" min="100" max="999" style="width:70px" value="' + forfeitMargin() + '">' +
+      '<label title="1 is AuPair\'s convention; 100 is the MSA norm">Bye or designated win counts as a win by</label><select id="t-bye">' +
+      byeOptions() + '</select>' +
       '<label title="Largest spread one game can add to the standings (used in Thailand). Leave empty for no cap.">Spread cap per game</label>' +
       '<input id="t-cap" type="number" min="1" max="999" style="width:70px" placeholder="none" value="' + (st.t.spreadCap || '') + '"></div>' +
       '<p class="hint">These change PairMaster\'s standings and prizes only. The .TOU file keeps the real scores, and stores forfeits as ' +
@@ -2906,8 +2971,16 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
     $('t-title').onchange = function () { st.t.title = PM.plainText(this.value).trim(); changed(); };
     $('t-rank').onchange = function () { st.t.rankMethod = this.value; changed(); };
     function whole(v, lo, hi) { var n = parseInt(v, 10); return isNaN(n) ? undefined : Math.max(lo, Math.min(hi, n)); }
-    $('t-forfeit').onchange = function () { var n = whole(this.value, 0, 999); if (n === undefined || n === 100) delete st.t.forfeitMargin; else st.t.forfeitMargin = n; changed(); };
-    $('t-bye').onchange = function () { var n = whole(this.value, 0, 999); if (n === undefined || n === 1) delete st.t.byeSpread; else st.t.byeSpread = n; changed(); };
+    $('t-forfeit').onchange = function () {
+      var n = parseInt(this.value, 10);
+      if (!isNaN(n) && n < PM.FORFEIT_MIN) {
+        alert('WESPA Rule 2.3.6: a forfeit is a win by at least ' + PM.FORFEIT_MIN + '. You can raise it (for example if you suspect strategic lateness), but not lower it.');
+        this.value = forfeitMargin(); return;
+      }
+      n = whole(this.value, PM.FORFEIT_MIN, 999);
+      if (n === undefined || n === PM.FORFEIT_MIN) delete st.t.forfeitMargin; else st.t.forfeitMargin = n; changed();
+    };
+    $('t-bye').onchange = function () { var n = parseInt(this.value, 10); if (Number.isInteger(n)) { st.t.byeSpread = n; changed(); } };
     $('t-cap').onchange = function () { var n = whole(this.value, 1, 999); if (n === undefined) delete st.t.spreadCap; else st.t.spreadCap = n; changed(); };
     $('s-name').onchange = function () {
       var v = PM.plainText(this.value).trim().toUpperCase().slice(0, 20);
@@ -3177,6 +3250,8 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
       '<p class="hint">' + complete + ' round' + (complete === 1 ? '' : 's') + ' complete, ' + drawn + ' drawn' +
       (s.totalRounds > 0 ? ', ' + s.totalRounds + ' in all.' : '. Enter the total rounds on the Players tab to get the final results when the event ends.') + '</p>' +
       (nextR > drawn ? gibsonAlertBlock(s, nextR) : '') +
+      (PM.byeChoiceNeeded(st.t, s) ? '<div class="gib-alert"><p><b>This round gives someone a bye.</b> Choose what a bye counts for before you draw: ' +
+        '<select id="d-bye">' + byeOptions() + '</select></p><p class="hint">You can also set it under Players → Scoring rules.</p></div>' : '') +
       planBlock(s) +
       '<div class="row"><label>Method</label><select id="d-method">' + methodOpts + '</select>' +
       (nx ? (nx.byHand ? '<span class="hint">Changed by hand for this draw.</span><button id="d-plan-back" class="small">Back to the plan</button>'
@@ -3250,6 +3325,8 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
         '<option value="L' + row.b + '">' + nm(s, row.b) + ': designated loss</option><option value="W' + row.b + '">' + nm(s, row.b) + ': designated win</option>' +
         '<option value="F' + row.a + '">' + nm(s, row.a) + ' forfeits (' + nm(s, row.b) + ' wins by ' + forfeitMargin() + ')</option>' +
         '<option value="F' + row.b + '">' + nm(s, row.b) + ' forfeits (' + nm(s, row.a) + ' wins by ' + forfeitMargin() + ')</option>' +
+        '<option value="O' + row.a + '">' + nm(s, row.a) + ' forfeits for overtime (10 minutes over)…</option>' +
+        '<option value="O' + row.b + '">' + nm(s, row.b) + ' forfeits for overtime (10 minutes over)…</option>' +
         '<option value="D' + row.b + '">' + nm(s, row.b) + ': designated draw</option></select></td></tr>';
     });
     byes.forEach(function (p) {
@@ -3289,6 +3366,7 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
   }
 
   function bindDraw(s) {
+    if ($('d-bye')) $('d-bye').onchange = function () { var n = parseInt(this.value, 10); if (Number.isInteger(n)) { st.t.byeSpread = n; changed(); } };
     var byHand = function () { var nx = PM.planNext(s); if (nx) draft.planOverride[st.sec + ':' + nx.round] = true; };
     $('d-method').onchange = function () { byHand(); draft.method = this.value; render(); };
     if ($('d-first')) $('d-first').onchange = function () { byHand(); draft.firstRound = this.value; render(); };
@@ -3307,6 +3385,7 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
     });
     if ($('r-pick')) $('r-pick').onchange = function () { st.round = +this.value; changed(); };
     $('d-go').onclick = function () {
+      if (PM.byeChoiceNeeded(st.t, s)) { alert(byeNeededText()); if ($('d-bye')) $('d-bye').focus(); return; }
       var round = PM.nextRoundFor(s, draft.method);
       var drawn = PM.roundsDrawn(s);
       if (draft.method === 'lagged' && round < 3) { alert('Lagged Australian can only be used from round 3. Use another method for rounds 1 and 2.'); return; }
@@ -3482,11 +3561,28 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
         changed();
       };
     });
+    // WESPA Rule 5.3.3: a player 10 minutes over time loses; PairMaster works out the scores for the result slip.
+    function overtimeForfeit(p, g, og) {
+      if (!g || !og) return;
+      var who = PM.displayName(s.players[p].name), opp = PM.displayName(s.players[g.opp].name);
+      var a = prompt(who + ' went 10 minutes over time (WESPA Rule 5.3.3).\n' + who + '\'s score when the game stopped:', g.score > 0 ? g.score : '');
+      if (a === null) return;
+      var b = prompt(opp + '\'s score when the game stopped:', og.score > 0 ? og.score : '');
+      if (b === null) return;
+      var x = Number(String(a).trim()), y = Number(String(b).trim());
+      if (!Number.isInteger(x) || !Number.isInteger(y) || x < 0 || y < 0) { alert('Enter both scores as whole numbers.'); return; }
+      var res = PM.overtimeForfeitScores(x, y);
+      if (!confirm('Record round ' + r + ' as ' + opp + ' ' + res.opponent + ', ' + who + ' ' + res.forfeiter + ' (' + opp + ' wins by ' +
+        (res.opponent - res.forfeiter) + ')?\n\nThis follows WESPA Rule 5.3.3. It is a played game and counts for ratings.')) return;
+      PM.setOvertimeForfeit(s, r, p, x, y); changed();
+    }
     main.querySelectorAll('[data-ng]').forEach(function (sel) {
       sel.onchange = function () {
         var v = this.value; if (!v) return;
         var kind = v.charAt(0), p = v.length > 1 ? +v.slice(1) : +this.dataset.ng;
         var g = PM.game(s, p, r), og = g && g.opp !== p ? PM.game(s, g.opp, r) : null;
+        if (kind === 'O') { overtimeForfeit(p, g, og); this.value = ''; return; }
+        if (kind === 'W' && !PM.byeChosen(st.t)) { alert(byeNeededText()); this.value = ''; return; }
         if (g && og && (g.score > 0 || og.score > 0) &&
           !confirm('Scores are already entered for this game. Replace them with a ' + (kind === 'F' ? 'forfeit' : 'designated result') + '?')) { this.value = ''; return; }
         if (kind === 'F') { PM.setForfeit(st.t, s, r, p); changed(); return; } // both players get their result at once
@@ -3497,7 +3593,11 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
       };
     });
     main.querySelectorAll('[data-ngself]').forEach(function (sel) {
-      sel.onchange = function () { if (this.value) { PM.setNongame(s, r, +this.dataset.ngself, this.value); changed(); } };
+      sel.onchange = function () {
+        if (!this.value) return;
+        if (this.value === 'W' && !PM.byeChosen(st.t)) { alert(byeNeededText()); this.value = ''; return; }
+        PM.setNongame(s, r, +this.dataset.ngself, this.value); changed();
+      };
     });
     $('hw-text').onchange = function () { s.highWord = { text: PM.plainText(this.value).replace(/\s+/g, ' ').trim(), score: (s.highWord || {}).score || 0 }; save(); };
     $('hw-score').onchange = function () { s.highWord = { text: (s.highWord || {}).text || '', score: parseInt(this.value, 10) || 0 }; save(); };
@@ -4108,7 +4208,7 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
     var page = 0, secIdx = 0, last = '';
     $('board-full').onclick = function () { if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen(); this.hidden = true; };
     function read() {
-      try { var d = JSON.parse(localStorage.getItem(key)); return d && PM.validTournament(d.t) ? d.t : null; } catch (e) { return null; }
+      try { var d = JSON.parse(localStorage.getItem(key)); return d && PM.validTournament(d.t) ? PM.adoptOldByes(PM.plainEvent(d.t)) : null; } catch (e) { return null; }   // as the main window opens it
     }
     function draw(advance) {
       var t = read(), box = $('board');

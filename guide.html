@@ -112,7 +112,7 @@ th { color: var(--muted); font-weight: 600; }
 <p>Schools are not part of the <code>.TOU</code> file, so AuPair and the ratings officer never see them. When you open a <code>.TOU</code>, PairMaster keeps the schools of players with the same name in the division on screen; on another computer, type them in again.</p>
 <p><b>Round 1</b> has its own options: quarters (1st v 3rd and 2nd v 4th, or 1st v 2nd and 3rd v 4th), halves, or chance, based on the order you entered players.</p>
 <ul>
-  <li>With an odd number of players, the lowest-placed player who hasn't had a bye gets it. A bye counts as a win by 1 (shown in brackets in the standings).</li>
+  <li>With an odd number of players, the lowest-placed player who hasn't had a bye gets it. A bye counts as a win by 1 or by 100: as the director you choose which (1 as in AuPair, 100 the MSA norm), in <b>Before you start</b>, under <b>Players → Scoring rules</b>, or on the <b>Rounds &amp; scores</b> tab, which asks before it draws the first round that gives a bye. PairMaster does not assume either. Byes are shown in brackets in the standings. An event from an older version, or an AuPair file, that already has byes keeps the +1 it was scored with.</li>
   <li>Starts are balanced: PairMaster tracks who went first. An asterisk <code>*</code> marks who starts; click <b>⇄</b> to swap.</li>
   <li><b>Change opponent…</b> changes one pairing by hand; the two players left over are paired together.</li>
   <li><b>Clear this round</b> removes a round (and any later ones) so you can draw again.</li>
@@ -129,13 +129,15 @@ th { color: var(--muted); font-weight: 600; }
 <h2 id="byes">6. Byes, designated results, missing players</h2>
 <p>Use <b>Change…</b> (or <b>Nongame…</b>) to give a player a designated <b>win</b>, <b>loss</b> or <b>draw</b> instead of a game (for example a forfeit). As in AuPair:</p>
 <ul>
-  <li>a designated win counts as a win by 1, a loss as a loss by 0, a draw as half a win with no spread;</li>
+  <li>a designated win counts the same as a bye (1 or 100, as you chose; you are asked to choose first), a loss as a loss by 0, a draw as half a win with no spread;</li>
   <li>their opponent is <b>left without an opponent</b> and is marked “Needs an opponent”. Pair them with someone using <b>Pair with…</b>, or give them their own result with <b>Change…</b>. Nothing is decided for them automatically.</li>
 </ul>
 <h3>Forfeits (WESPA Rule 2.3.6)</h3>
-<p>If a player forfeits, for example for lateness, choose <b>X forfeits</b> in the game's <b>Nongame…</b> menu. Both players get their result at once: the opponent wins by 100 and the forfeiting player loses by 100. Neither is rated. The margin can be changed under <b>Players → Scoring rules</b>. In the <code>.TOU</code> file a forfeit is written as a designated win and loss, which every ratings officer accepts, so AuPair's own printout shows it as +1 and 0.</p>
+<p>If a player forfeits, for example for lateness, choose <b>X forfeits</b> in the game's <b>Nongame…</b> menu. Both players get their result at once: the opponent wins by 100 and the forfeiting player loses by 100. Neither is rated. Under <b>Players → Scoring rules</b> the margin can be raised (for example if you suspect strategic lateness) but, as WESPA Rule 2.3.6 says, never set below 100. In the <code>.TOU</code> file a forfeit is written as a designated win and loss, which every ratings officer accepts, so AuPair's own printout shows it as +1 and 0.</p>
+<h3>Forfeit for overtime (WESPA Rule 5.3.3)</h3>
+<p>A player who goes 10 minutes over time loses the game. Choose <b>X forfeits for overtime</b> in the game's <b>Nongame…</b> menu and type both scores as they stood when the game stopped. PairMaster works out the scores to record, as the rule says: 100 comes off the forfeiter's score, and if the opponent does not then win by 100 or more, the forfeiter's score becomes the opponent's score minus 100 (if that is below 0, or below 10, which AuPair reads as a score not yet entered, 100 is added to both, so the margin stays the same). The opponent's score stays as it was. For example 450–400 to the forfeiter is recorded as 300–400. It is a played game, so it counts for ratings and is written to the <code>.TOU</code> as normal scores.</p>
 <h3>Scoring rules</h3>
-<p>Under <b>Players → Scoring rules</b> you can also set what a bye or designated win counts for (normally +1) and a <b>spread cap</b>: the most spread one game can add to the standings (used in Thailand). These affect PairMaster's standings and prizes only; the <code>.TOU</code> file keeps the real scores.</p>
+<p>Under <b>Players → Scoring rules</b> you also choose what a bye or designated win counts for, <b>1</b> (as in AuPair) or <b>100</b> (the MSA norm); there is no default, and a <b>spread cap</b>: the most spread one game can add to the standings (used in Thailand). These affect PairMaster's standings and prizes only; the <code>.TOU</code> file keeps the real scores.</p>
 <p>Designated results count for placings, not for ratings, and are shown in brackets in the standings: for example <code>3 (+1)</code> means 3 wins from games plus 1 from a bye.</p>
 
 <h2 id="gibson">7. Gibsonization</h2>
@@ -201,7 +203,7 @@ th { color: var(--muted); font-weight: 600; }
 <h3>How do I get a newer version?</h3>
 <p>A downloaded PairMaster never updates itself: it doesn't connect to the internet. The version you have is shown next to the name at the top. About two months after a copy was made, a note in the bar under the top says how old it is, as a reminder to check; it works out the age from your computer's date, without going online. <b>Not now</b> hides it for 30 days. Click <b>Check for a newer version</b> to see the newest one on the download page. To update: click <b>Save</b> in your current version, download the new zip and replace your old <code>PairMaster.html</code>, then open it (and, if your tournament isn't on screen, <b>Open</b> your <code>.pairmaster</code> file). Newer versions open files saved by older ones. Best between tournaments, not in the middle of one. The web page version (azlanomar89.github.io/pairmaster) is always the newest.</p>
 
-<p class="lead" style="margin-top:48px">PairMaster 1.8 by Mohamad Azlan Omar · free software under the MIT licence. Not affiliated with the authors of AuPair or TSH.</p>
+<p class="lead" style="margin-top:48px">PairMaster 1.8.1 by Mohamad Azlan Omar · free software under the MIT licence. Not affiliated with the authors of AuPair or TSH.</p>
 </main>
 </body>
 </html>
