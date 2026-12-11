@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-Q6r+HA7mvl+f1HTyYDFRWxaYMw8gGj/F9E/4gzkrvss='; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-P72GL81Z4aCF4N4OUOCNruutR2AAP+SDzc/1AzR1rAA='; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
 <title>PairMaster</title>
 <style>
 :root {
@@ -163,7 +163,7 @@ tr.flash td { animation: flash 1.6s ease-out; }
 </head>
 <body>
 <header class="topbar no-print">
-  <div class="brand">PairMaster <span class="version">1.8.1</span> <a class="update-link" id="btn-updates" href="https://github.com/azlanomar89/pairmaster/releases/latest" target="_blank" rel="noopener" title="Opens the PairMaster download page in your browser, where the newest version is listed. Nothing from your tournament is sent.">Check for a newer version</a></div>
+  <div class="brand">PairMaster <span class="version">1.8.2</span> <a class="update-link" id="btn-updates" href="https://github.com/azlanomar89/pairmaster/releases/latest" target="_blank" rel="noopener" title="Opens the PairMaster download page in your browser, where the newest version is listed. Nothing from your tournament is sent.">Check for a newer version</a></div>
   <div class="event" id="event-label"></div>
   <div class="spacer"></div>
   <span class="saved" id="saved-label"></span>
@@ -717,7 +717,8 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
       var code = g.touCode !== undefined ? g.touCode
         : g.nongame === 'W' ? (g.code && !PM.isRoundComplete(sec, round) ? g.code : 2001)
         : g.nongame === 'L' ? 2 : 1000 + g.score;
-      return ' ' + padLeft(code, 4) + padLeft(p + 1, 4);
+      // started: AuPair keeps the "+" of a player who was drawn to start (and counts it as a start); written back as read.
+      return ' ' + padLeft(code, 4) + padLeft((g.started ? '+' : '') + (p + 1), 4);
     }
     var res = PM.gameResult(sec, p, round);
     var flag = !res ? 0 : res.win === 1 ? 2 : res.win === 0.5 ? 1 : 0;
@@ -836,6 +837,7 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
           var kind = (score === 1 || score === 3 || score === 5) ? 'W'
             : (score === 2 || score === 4 || score === 6) ? 'L' : 'D';
           var ng = { opp: p, score: kind === 'D' ? score : 0, first: false, nongame: kind };
+          if (first) ng.started = true;
           if (kind === 'W' && field < 1000) ng.code = field; // a bye shown as 1 by AuPair: keep it until the round ends
           // Forfeit codes AuPair's touprint knows: 3/4 = NASPA win/loss by 50, 5/6 = WESPA win/loss by 75.
           if (score >= 3 && score <= 6) { ng.margin = score <= 4 ? 50 : 75; ng.touCode = field; }
@@ -1155,11 +1157,13 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
     return pairs;
   }
 
+  // As AuPair 6.16 does: every designated result counts (bye, designated win, loss or draw, forfeit), so a player who
+  // already missed a game, e.g. absent for a round, is not given the bye ahead of one who has played every round.
   function byeCount(sec, p, beforeRound) {
     var c = 0;
     for (var r = 1; r < beforeRound; r++) {
       var g = sec.players[p].games[r - 1];
-      if (g && g.opp === p && g.nongame === 'W') c++;
+      if (g && g.opp === p && g.nongame) c++;
     }
     return c;
   }
@@ -2109,7 +2113,7 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
   var FORMAT = 'PairMaster event', FORMAT_VERSION = 1;
   var SKIP = { lastSavedName: true, lastBackupRounds: true };
 
-  PM.APP_VERSION = '1.8.1'; // filled in by build.py
+  PM.APP_VERSION = '1.8.2'; // filled in by build.py
   PM.APP_BUILT = '2026-12-11';     // the day this copy was built (YYYY-MM-DD), filled in by build.py
 
   // An offline reminder for an old copy (PairMaster never checks the internet itself). builtIso: the build day;

@@ -112,7 +112,7 @@ th { color: var(--muted); font-weight: 600; }
 <p>Schools are not part of the <code>.TOU</code> file, so AuPair and the ratings officer never see them. When you open a <code>.TOU</code>, PairMaster keeps the schools of players with the same name in the division on screen; on another computer, type them in again.</p>
 <p><b>Round 1</b> has its own options: quarters (1st v 3rd and 2nd v 4th, or 1st v 2nd and 3rd v 4th), halves, or chance, based on the order you entered players.</p>
 <ul>
-  <li>With an odd number of players, the lowest-placed player who hasn't had a bye gets it. A bye counts as a win by 1 or by 100: as the director you choose which (1 as in AuPair, 100 the MSA norm), in <b>Before you start</b>, under <b>Players → Scoring rules</b>, or on the <b>Rounds &amp; scores</b> tab, which asks before it draws the first round that gives a bye. PairMaster does not assume either. Byes are shown in brackets in the standings. An event from an older version, or an AuPair file, that already has byes keeps the +1 it was scored with.</li>
+  <li>With an odd number of players, the lowest-placed player who hasn't had a bye or any other designated result (a forfeit, or a designated win, loss or draw, for example for an absence) gets it, as in AuPair. A bye counts as a win by 1 or by 100: as the director you choose which (1 as in AuPair, 100 the MSA norm), in <b>Before you start</b>, under <b>Players → Scoring rules</b>, or on the <b>Rounds &amp; scores</b> tab, which asks before it draws the first round that gives a bye. PairMaster does not assume either. Byes are shown in brackets in the standings. An event from an older version, or an AuPair file, that already has byes keeps the +1 it was scored with.</li>
   <li>Starts are balanced: PairMaster tracks who went first. An asterisk <code>*</code> marks who starts; click <b>⇄</b> to swap.</li>
   <li><b>Change opponent…</b> changes one pairing by hand; the two players left over are paired together.</li>
   <li><b>Clear this round</b> removes a round (and any later ones) so you can draw again.</li>
@@ -185,7 +185,7 @@ th { color: var(--muted); font-weight: 600; }
 </ul>
 
 <h2 id="tou">10. AuPair and ratings</h2>
-<p>PairMaster reads and writes AuPair 6.16 <code>.TOU</code> files exactly as AuPair does, so you can move a tournament between the two at any point, and send the file to your ratings officer as before.</p>
+<p>PairMaster reads and writes AuPair 6.16 <code>.TOU</code> files exactly as AuPair does, so you can move a tournament between the two at any point, and send the file to your ratings officer as before. If AuPair turned a drawn game into a designated result, the mark showing who was to start is kept too, because AuPair counts it when it balances starts.</p>
 <p><b>Before switching to AuPair mid-event</b>, make sure no game says “Needs an opponent”: give that player a pairing or a result first. AuPair itself garbles that marker when it reopens a file: the player then seems to play a high number such as 245. If you open such a file, PairMaster says so, shows that player as “Needs an opponent”, and you can pair them or give them a result.</p>
 <p>The <code>.TOU</code> file is plain text, as AuPair and the ratings officer expect: curly quotes (’ “) become straight (' "), long dashes become <code>-</code> and accents are dropped (é becomes e). Names and titles are made plain the same way as you type or paste them, and when you open a file saved by an older version (before 1.7.4) that still has curly quotes, so what you see is what goes in the file.</p>
 <p>Before sending it for ratings, open <b>Print → Tools → Clean markers</b> to remove <code>@12</code>, <code>@R</code> and <code>(…)</code> notes from names.</p>
@@ -203,7 +203,7 @@ th { color: var(--muted); font-weight: 600; }
 <h3>How do I get a newer version?</h3>
 <p>A downloaded PairMaster never updates itself: it doesn't connect to the internet. The version you have is shown next to the name at the top. About two months after a copy was made, a note in the bar under the top says how old it is, as a reminder to check; it works out the age from your computer's date, without going online. <b>Not now</b> hides it for 30 days. Click <b>Check for a newer version</b> to see the newest one on the download page. To update: click <b>Save</b> in your current version, download the new zip and replace your old <code>PairMaster.html</code>, then open it (and, if your tournament isn't on screen, <b>Open</b> your <code>.pairmaster</code> file). Newer versions open files saved by older ones. Best between tournaments, not in the middle of one. The web page version (azlanomar89.github.io/pairmaster) is always the newest.</p>
 
-<p class="lead" style="margin-top:48px">PairMaster 1.8.1 by Mohamad Azlan Omar · free software under the MIT licence. Not affiliated with the authors of AuPair or TSH.</p>
+<p class="lead" style="margin-top:48px">PairMaster 1.8.2 by Mohamad Azlan Omar · free software under the MIT licence. Not affiliated with the authors of AuPair or TSH.</p>
 </main>
 </body>
 </html>
