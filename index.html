@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-W1Tn2QVKZd8LL3VMLemI1hjw1Ao1HSyRmGb9h3XhBrQ='; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-8BTJFrQhufDx7/h7Mho3bsbg0RWd1HT26c0ckWY9Ggk='; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
 <title>PairMaster</title>
 <style>
 :root {
@@ -96,22 +96,24 @@ details.gib summary, details.plan summary { cursor: pointer; }
 details.gib .row label, details.plan .row label { color: var(--ink); font-size: 14px; }
 @media (max-width: 760px) { table.plan-steps select { max-width: 34vw; } table.plan-steps th, table.plan-steps td { padding: 4px; } details.plan { padding: 6px 8px; } }  /* the plan fits a phone without sideways scrolling */
 .preview { overflow-x: auto; }
-.cards { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .scorecard { border: 1px solid #999; border-radius: 6px; padding: 8px 10px; break-inside: avoid; page-break-inside: avoid; }
 .scorecard .sc-head { display: flex; justify-content: space-between; gap: 8px; font-size: 14px; }
 .scorecard .sc-sub { font-size: 11px; color: #555; margin-bottom: 4px; }
 .scorecard table { width: 100%; font-size: 11px; }
 .scorecard td, .scorecard th { padding: 2px 4px !important; }
+.scorecard th { font-size: 10px; padding: 2px 3px !important; }
 table.wall { font-size: 11px; }
 table.wall td, table.wall th { padding: 2px 5px !important; white-space: nowrap; border: 1px solid #bbb !important; }
 table.wall td.w { font-weight: 600; }
 @media print {
   .cards { gap: 8px; }
+  #print-area .scorecard table, #print-area .slip table { width: 100%; }
   table.wall { font-size: 8.5pt; }
 }
 .missing-list { margin: 8px 0; padding: 8px 10px; border-radius: 8px; background: var(--bg); border: 1px dashed var(--line); font-size: 13px; }
 button.pill { cursor: pointer; border: 0; font: inherit; }
-.slips { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.slips { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .slip { border: 1px dashed #888; border-radius: 6px; padding: 8px 10px; break-inside: avoid; page-break-inside: avoid; font-size: 12px; }
 .slip-head { margin-bottom: 4px; }
 .slip table { width: 100%; }
@@ -183,12 +185,15 @@ td.more { display: none; }
   table.games tr.bye td.actions { white-space: normal; }
   table.games .score { width: 76px; font-size: 16px; padding: 7px 8px; }
 }
+td.pname { white-space: nowrap; }
+.two-col { display: grid; grid-template-columns: repeat(2, max-content); gap: 0 36px; align-items: start; }
+@media screen and (max-width: 760px) { .two-col { grid-template-columns: minmax(0, 1fr); } }
 
 </style>
 </head>
 <body>
 <header class="topbar no-print">
-  <div class="brand">PairMaster <span class="version">1.8.3</span> <a class="update-link" id="btn-updates" href="https://github.com/azlanomar89/pairmaster/releases/latest" target="_blank" rel="noopener" title="Opens the PairMaster download page in your browser, where the newest version is listed. Nothing from your tournament is sent.">Check for a newer version</a></div>
+  <div class="brand">PairMaster <span class="version">1.8.4</span> <a class="update-link" id="btn-updates" href="https://github.com/azlanomar89/pairmaster/releases/latest" target="_blank" rel="noopener" title="Opens the PairMaster download page in your browser, where the newest version is listed. Nothing from your tournament is sent.">Check for a newer version</a></div>
   <div class="event" id="event-label"></div>
   <div class="spacer"></div>
   <span class="saved" id="saved-label"></span>
@@ -452,6 +457,12 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
       ' The event will then have forfeits of different sizes; to make them the same, record the old ones again from the Nongame menu.';
     if (Number.isInteger(t.forfeitMargin) && t.forfeitMargin < PM.FORFEIT_MIN) return 'This event was saved with a forfeit margin of ' + t.forfeitMargin + '. ' + least;
     return '';
+  };
+  // A list of `min` or more rows is split into two columns (the first takes the extra row).
+  PM.twoColumns = function (list, min) {
+    if (list.length < min) return [list.slice()];
+    var half = Math.ceil(list.length / 2);
+    return [list.slice(0, half), list.slice(half)];
   };
   PM.scoreLabel = function (name, table) { return 'Score for ' + name + (table ? ', table ' + table : ''); };
 
@@ -2193,7 +2204,7 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
   var FORMAT = 'PairMaster event', FORMAT_VERSION = 1;
   var SKIP = { lastSavedName: true, lastBackupRounds: true };
 
-  PM.APP_VERSION = '1.8.3'; // filled in by build.py
+  PM.APP_VERSION = '1.8.4'; // filled in by build.py
   PM.APP_BUILT = '2026-12-13';     // the day this copy was built (YYYY-MM-DD), filled in by build.py
 
   // An offline reminder for an old copy (PairMaster never checks the internet itself). builtIso: the build day;
@@ -2894,12 +2905,17 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
       h += '</tbody></table>';
     }
     if (f.rest.length) {
-      h += '<h3>Full final standings</h3><table><thead><tr><th class="num">Place</th><th>Player</th><th class="num">Wins</th><th class="num">' + valHead + '</th></tr></thead><tbody>';
-      f.rest.forEach(function (r) {
-        h += '<tr><td class="num">' + r.place + '</td><td>' + nm(s, r.idx) + (s.players[r.idx].missing ? ' <span class="hint">(missing)</span>' : '') +
-          '</td><td class="num">' + fmtWins(r.wins) + '</td><td class="num">' + val(r.value) + '</td></tr>';
+      // a long list goes in two columns, so it does not run a few rows onto a second sheet
+      h += '<h3>Full final standings</h3><div class="two-col">';
+      PM.twoColumns(f.rest, 10).forEach(function (col) {
+        h += '<table><thead><tr><th class="num">Place</th><th>Player</th><th class="num">Wins</th><th class="num">' + valHead + '</th></tr></thead><tbody>';
+        col.forEach(function (r) {
+          h += '<tr><td class="num">' + r.place + '</td><td>' + nm(s, r.idx) + (s.players[r.idx].missing ? ' <span class="hint">(missing)</span>' : '') +
+            '</td><td class="num">' + fmtWins(r.wins) + '</td><td class="num">' + val(r.value) + '</td></tr>';
+        });
+        h += '</tbody></table>';
       });
-      h += '</tbody></table>';
+      h += '</div>';
     }
     return h;
   }
@@ -3955,13 +3971,13 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
     games.forEach(function (x) {
       var res = x.outcome === 'win' ? nm(s, x.winner) + ' won by ' + x.margin : x.outcome === 'tie' ? 'Tie' : 'Result not entered';
       if (x.outcome === 'pending') pending++;
-      h += '<tr><td class="num">' + (tables[si + ':' + x.a] || '') + '</td><td>' + who(x.a, x.aFirst, x.winner === x.a) + '</td>' +
+      h += '<tr><td class="num">' + (tables[si + ':' + x.a] || '') + '</td><td class="pname">' + who(x.a, x.aFirst, x.winner === x.a) + '</td>' +
         '<td class="num">' + (x.aScore || '') + '</td><td class="num">' + (x.bScore || '') + '</td>' +
-        '<td>' + who(x.b, x.bFirst, x.winner === x.b) + '</td><td>' + res + '</td></tr>';
+        '<td class="pname">' + who(x.b, x.bFirst, x.winner === x.b) + '</td><td>' + res + '</td></tr>';
     });
     rows.filter(function (x) { return x.b === null; }).forEach(function (x) {
       var label = x.nongame === null ? 'Needs an opponent' : nongameLabel(PM.game(s, x.a, r), 'results');
-      h += '<tr><td></td><td>' + nm(s, x.a) + '</td><td colspan="4">' + label + '</td></tr>';
+      h += '<tr><td></td><td class="pname">' + nm(s, x.a) + '</td><td colspan="4">' + label + '</td></tr>';
     });
     h += '</tbody></table><p>* = played first.' + (pending ? ' <b>' + pending + ' result' + (pending === 1 ? ' is' : 's are') + ' not entered yet.</b>' : '') + '</p>';
     if (st.printWithStandings) {
