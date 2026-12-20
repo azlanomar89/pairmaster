@@ -54,6 +54,7 @@ th { color: var(--muted); font-weight: 600; }
   <li><b>Best in Google Chrome or Microsoft Edge</b> (Windows or Mac). These let PairMaster save straight into a folder you choose.</li>
   <li>Safari and Firefox also work, but every saved file goes to your Downloads folder.</li>
   <li>Use a laptop or desktop. Phones and tablets are not supported.</li>
+  <li><b>At a venue, use the downloaded <code>PairMaster.html</code>, not the web page.</b> The web page needs the internet to load, and it keeps its own autosave, separate from the downloaded file's.</li>
 </ul>
 <p>The screen has four tabs: <b>Players</b>, <b>Rounds &amp; scores</b>, <b>Standings</b> and <b>Print</b>. Divisions appear as buttons under the tabs; click one to switch.</p>
 <div class="note"><b>New to directing? Click Practice</b> (top right). It opens a made-up event with two divisions where you can draw rounds, click <b>Fill in random scores</b> to play a round in a second, and try designated results, forfeits, Undo, printing and the prize list. Saving and opening files are turned off in practice, and your real tournament comes back untouched when you click <b>Leave practice</b>.</div>
@@ -64,8 +65,8 @@ th { color: var(--muted); font-weight: 600; }
 <ul>
   <li><b>Save</b>: the first time, Chrome/Edge ask you to pick a folder (for example Documents → PairMaster). After that, files go there. PairMaster suggests a name with the latest round drawn at the end, such as <code>KLOPEN05.TOU</code> while round 5 is on, so each round's save is kept; saving again during the same round replaces that round's file. The <b>📁 Save folder: …</b> button shows which folder that is; click it only to choose a different one (it doesn't open anything).</li>
   <li><b>Automatic backup</b> (Chrome/Edge, once you have saved into a folder): when a round finishes, PairMaster saves a numbered copy of both files, such as <code>KLOPEN26-R05.TOU</code>, in a <b>PairMaster backups</b> folder inside it, by itself. It does not change the files in the main folder: those are only the ones you saved. If the browser asks for permission again (for example after a restart), the yellow reminder bar appears instead; clicking Save then also makes the missing numbered copy. In Safari and Firefox files go to Downloads, so the reminder bar is used there.</li>
-  <li><b>Open</b>: opens a <code>.pairmaster</code> event file, or a <code>.TOU</code> file saved by PairMaster or by AuPair. The tournament on screen is replaced (Undo brings it back).</li>
-  <li><b>New</b>: starts an empty tournament.</li>
+  <li><b>Open</b>: opens a <code>.pairmaster</code> event file, or a <code>.TOU</code> file saved by PairMaster or by AuPair. The tournament on screen is replaced (Undo brings it back). A <code>.TOU</code> has no forfeits and no “missing” mark, so before opening one PairMaster tells you who will come back marked missing (anyone with a designated loss in the latest round; untick <b>Missing</b> on the Players tab if they are still playing) and that forfeits come back as designated wins and losses, which can change spreads. Open the <code>.pairmaster</code> file instead whenever you have it.</li>
+  <li><b>New</b>: starts an empty tournament. The one it replaces is kept in the browser until you next click New: <b>Restore previous tournament</b> on the Players tab brings it back, even after the browser was closed (the two swap, so you can go back again). It is not a file, so click <b>Save</b> first if you will need the tournament later.</li>
   <li><b>↶ Undo</b> (or Ctrl+Z / Cmd+Z when you are not typing in a box): takes back the last change, such as a wrong designated result, a redraw, a cleared round, a score or even opening a file. Click it again to go further back (up to 60 steps). Undo forgets its steps when you close or reload the page.</li>
 </ul>
 <p>File names follow AuPair's rule: up to 8 letters or digits, then <code>.TOU</code> (for example <code>KLOPEN12.TOU</code>). WESPA has no rule of its own for the name, and this short style is accepted everywhere, so send the file from the main folder saved after the last round. What matters more to the ratings officer is inside it: player names spelt exactly as on the ratings list.</p>
@@ -91,7 +92,7 @@ th { color: var(--muted); font-weight: 600; }
 <p>On <b>Rounds &amp; scores</b>, choose a method and click <b>Draw round N</b>.</p>
 <div class="wrap"><table>
   <tr><th>Method</th><th>Use it for</th></tr>
-  <tr><td>Australian draw</td><td>The normal Swiss draw: players on similar scores meet, with no rematches. You can ask for a “fresh start” from a later game (rematches from before that game are then allowed).</td></tr>
+  <tr><td>Australian draw</td><td>The normal Swiss draw: players on similar scores meet, with no rematches. If a rematch cannot be avoided (the late rounds of a small division), the draw takes as few as it has to, and nobody meets a third time while a second meeting will do. You can ask for a “fresh start” from a later game (rematches from before that game are then allowed).</td></tr>
   <tr><td>Lagged Australian</td><td>From round 3: pairs using standings from two rounds back, so you can post the next draw before the current round ends.</td></tr>
   <tr><td>King of the Hill</td><td>Usually the last round: 1st v 2nd, 3rd v 4th… Rematches allowed.</td></tr>
   <tr><td>Round robin</td><td>Everyone plays everyone. The whole schedule is drawn at once.</td></tr>
@@ -122,7 +123,7 @@ th { color: var(--muted); font-weight: 600; }
 <p><b>Jump to a game:</b> type a table number or the start of either player's name in the box above the scores (press <b>/</b> to get there) and press Enter: the cursor goes to that game's first empty score. After the second score, it goes back to the box, ready for the next result slip.</p>
 <p><b>Typo guard:</b> a score under 100, or a game won by more than 350, makes PairMaster ask "Is 45 right?". Click Cancel to correct it.</p>
 <p><b>Who is missing?</b> Click the "3 scores to enter" button to list the games still to come, with their tables.</p>
-<p>Type each player's score and press Enter to move to the next box. The result (“Grace Lim wins by 45”) appears as you go, and the counter shows how many scores are still to enter. The <b>Find a player…</b> box finds a game quickly.</p>
+<p>Type each player's score and press Enter to move to the next box (on a phone keyboard the key says Next; if the keypad has neither, tap the next box). The result (“Grace Lim wins by 45”) appears as you go, and the counter shows how many scores are still to enter. The <b>Find a player…</b> box finds a game quickly.</p>
 <p>A score under 10 counts as not entered yet. If a score is wrong, just type over it.</p>
 <p>Below the scores you can record the division's <b>high word</b> (the word and player, for example <code>QUIXOTIC Ann Lee</code>, and its score). The high game is found automatically.</p>
 
@@ -209,7 +210,7 @@ th { color: var(--muted); font-weight: 600; }
 <h3>How do I get a newer version?</h3>
 <p>A downloaded PairMaster never updates itself: it doesn't connect to the internet. The version you have is shown next to the name at the top. About two months after a copy was made, a note in the bar under the top says how old it is, as a reminder to check; it works out the age from your computer's date, without going online. <b>Not now</b> hides it for 30 days. Click <b>Check for a newer version</b> to see the newest one on the download page. To update: click <b>Save</b> in your current version, download the new zip and replace your old <code>PairMaster.html</code>, then open it (and, if your tournament isn't on screen, <b>Open</b> your <code>.pairmaster</code> file). Newer versions open files saved by older ones. Best between tournaments, not in the middle of one. The web page version (azlanomar89.github.io/pairmaster) is always the newest.</p>
 
-<p class="lead" style="margin-top:48px">PairMaster 1.8.6 by Mohamad Azlan Omar · free software under the MIT licence. Not affiliated with the authors of AuPair or TSH.</p>
+<p class="lead" style="margin-top:48px">PairMaster 1.8.7 by Mohamad Azlan Omar · free software under the MIT licence. Not affiliated with the authors of AuPair or TSH.</p>
 </main>
 </body>
 </html>
