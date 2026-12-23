@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-fkTSSwbSB3MFlY1QZaInnzjI8nnZIGjIX1v/xPXxHfQ='; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-PYv6EwU+sfoqr6SzzAYrJsqyWpcbbPD/fK9XGaoxvHU='; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
 <title>PairMaster</title>
 <style>
 :root {
@@ -200,12 +200,13 @@ td.more { display: none; }
 td.pname { white-space: nowrap; }
 .two-col { display: grid; grid-template-columns: repeat(2, max-content); gap: 0 36px; align-items: start; }
 @media screen and (max-width: 760px) { .two-col { grid-template-columns: minmax(0, 1fr); } }
+table.pairlist td { white-space: nowrap; }   /* a name stays on one line, so 44 players fit two pages */
 
 </style>
 </head>
 <body>
 <header class="topbar no-print">
-  <div class="brand">PairMaster <span class="version">1.8.7</span> <a class="update-link" id="btn-updates" href="https://github.com/azlanomar89/pairmaster/releases/latest" target="_blank" rel="noopener" title="Opens the PairMaster download page in your browser, where the newest version is listed. Nothing from your tournament is sent.">Check for a newer version</a></div>
+  <div class="brand">PairMaster <span class="version">1.8.8</span> <a class="update-link" id="btn-updates" href="https://github.com/azlanomar89/pairmaster/releases/latest" target="_blank" rel="noopener" title="Opens the PairMaster download page in your browser, where the newest version is listed. Nothing from your tournament is sent.">Check for a newer version</a></div>
   <div class="event" id="event-label"></div>
   <div class="spacer"></div>
   <span class="saved" id="saved-label"></span>
@@ -1960,6 +1961,20 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
     return out.sort(function (x, y) { return (x.table || 0) - (y.table || 0); });
   };
 
+  // A line for every player with an entry in the round, in ranking order (standings before the round; round 1 is
+  // the Players tab order), with the opponent and the table. Each player in a game is on two lines.
+  PM.pairingList = function (t, si, round) {
+    var sec = t.sections[si], tables = PM.assignTables(t, round), out = [];
+    PM.standings(t, sec, round - 1).forEach(function (row) {
+      var p = row.idx, g = PM.game(sec, p, round);
+      if (!g) return;
+      var game = g.opp !== p, tb = tables[si + ':' + p] !== undefined ? tables[si + ':' + p] : tables[si + ':' + g.opp];
+      out.push({ rank: row.rank, p: p, opp: game ? g.opp : null, first: game && !!g.first,
+        oppFirst: game && !!PM.game(sec, g.opp, round).first, table: !game || tb === undefined ? null : tb });
+    });
+    return out;
+  };
+
   // Every player (in player-number order) with a cell per drawn round, totals and rank.
   PM.wallChart = function (t, sec) {
     var rounds = PM.roundsDrawn(sec), byIdx = {};
@@ -2343,8 +2358,8 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
   var FORMAT = 'PairMaster event', FORMAT_VERSION = 1;
   var SKIP = { lastSavedName: true, lastBackupRounds: true };
 
-  PM.APP_VERSION = '1.8.7'; // filled in by build.py
-  PM.APP_BUILT = '2026-12-20';     // the day this copy was built (YYYY-MM-DD), filled in by build.py
+  PM.APP_VERSION = '1.8.8'; // filled in by build.py
+  PM.APP_BUILT = '2026-12-23';     // the day this copy was built (YYYY-MM-DD), filled in by build.py
 
   // An offline reminder for an old copy (PairMaster never checks the internet itself). builtIso: the build day;
   // now and snoozeUntil in ms. A note from 60 days after the build, unless "Not now" was chosen until later.
@@ -4128,6 +4143,24 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
     });
     return h + '</tbody></table><p>The player with the asterisk (*) plays first.</p>';
   }
+  // One line per player, in ranking order, with the opponent on the right: every name is on the sheet twice.
+  function pairingListPrint(s, si, r) {
+    var prev = r - 1, rankOf = {}, key = st.t.rankMethod === 'A' ? 'total' : 'spread', showSt = prev > 0;
+    PM.standings(st.t, s, prev).forEach(function (x) { rankOf[x.idx] = x; });
+    function name(p, first) { return '<span class="starter">' + (first ? '*' : '') + '</span>' + nm(s, p); }
+    var h = '<h1>' + esc(s.name) + ' – Pairings for round ' + r + ', player by player</h1><h2>' + esc(st.t.title) + ' · ' + esc(st.t.date) +
+      (showSt ? ' · in ranking order after round ' + prev : '') + ' · * plays first</h2><table class="pairlist"><thead><tr><th class="num">' +
+      (showSt ? 'Rank' : 'No.') + '</th><th>Player</th>' + (showSt ? '<th class="num">Wins</th><th class="num">' + (key === 'total' ? 'Total' : 'Spread') + '</th>' : '') +
+      '<th class="num">Table</th><th>Opponent</th></tr></thead><tbody>';
+    PM.pairingList(st.t, si, r).forEach(function (x) {
+      var me = rankOf[x.p], g = PM.game(s, x.p, r);
+      h += '<tr><td class="num">' + x.rank + '</td><td>' + name(x.p, x.first) + '</td>' +
+        (showSt ? '<td class="num">' + fmtWins(me.wins) + '</td><td class="num">' + (key === 'total' ? me.total : fmtSigned(me.spread)) + '</td>' : '') +
+        '<td class="num">' + (x.table || '') + '</td><td>' +
+        (x.opp !== null ? name(x.opp, x.oppFirst) : g.rawOpp ? 'To be paired' : nongameLabel(g, 'print') + vsText(s, x.p, r)) + '</td></tr>';
+    });
+    return h + '</tbody></table>';
+  }
   function slipsPrint(s, si, r) {
     var slips = PM.resultSlips(st.t, si, r);
     if (!slips.length) return '<h1>' + esc(s.name) + ' – Result slips, round ' + r + '</h1><p>No games to play in this round.</p>';
@@ -4293,9 +4326,9 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
       var s = st.t.sections[si], out;
       var drawn = PM.roundsDrawn(s), complete = PM.roundsComplete(s), r = st.printRound;
       var notYet = '<h1>' + esc(s.name) + '</h1><p>' + (drawn ? 'Round ' + r + ' has not been drawn in this division yet (it is on round ' + drawn + ').' : 'No draw yet.') + '</p>';
-      if (st.printWhat === 'pairings' || st.printWhat === 'slips') {
+      if (st.printWhat === 'pairings' || st.printWhat === 'pairlist' || st.printWhat === 'slips') {
         if (!r) r = Math.max(1, Math.min(drawn, complete + 1));
-        out = !drawn || r > drawn ? notYet : st.printWhat === 'slips' ? slipsPrint(s, si, r) : pairingsPrint(s, si, r);
+        out = !drawn || r > drawn ? notYet : st.printWhat === 'slips' ? slipsPrint(s, si, r) : st.printWhat === 'pairlist' ? pairingListPrint(s, si, r) : pairingsPrint(s, si, r);
       } else if (st.printWhat === 'schedule') out = schedulePrint(s);
       else if (st.printWhat === 'results') out = resultsPrint(s, si, r || complete || drawn || 1);
       else if (st.printWhat === 'scorecards') out = scorecardsPrint(s, si);
@@ -4440,11 +4473,11 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
   }
 
   function renderPrint(main) {
-    var what = [['share', 'Share images (WhatsApp, Telegram…)'], ['pairings', 'Pairings'], ['slips', 'Result slips (one per table)'], ['results', 'Results for a round'], ['standings', 'Standings'], ['prizes', 'Prize list'], ['final', 'Final results'],
+    var what = [['share', 'Share images (WhatsApp, Telegram…)'], ['pairings', 'Pairings (one line per table)'], ['pairlist', 'Pairings (one line per player, by ranking)'], ['slips', 'Result slips (one per table)'], ['results', 'Results for a round'], ['standings', 'Standings'], ['prizes', 'Prize list'], ['final', 'Final results'],
       ['scorecards', 'Scorecards (one per player)'], ['wallchart', 'Wall chart'], ['schedule', 'Full schedule (round robin)']];
     var maxR = st.t.sections.reduce(function (m, x) { return Math.max(m, PM.roundsDrawn(x)); }, 0);
     if (st.printRound > maxR) st.printRound = null;
-    var roundPick = '', latest = { pairings: 'Current round', slips: 'Current round', results: 'Latest finished round', standings: 'Latest (after the last finished round)' }[st.printWhat];
+    var roundPick = '', latest = { pairings: 'Current round', pairlist: 'Current round', slips: 'Current round', results: 'Latest finished round', standings: 'Latest (after the last finished round)' }[st.printWhat];
     if (latest) {
       roundPick = '<option value="">' + latest + '</option>';
       for (var i = 1; i <= maxR; i++) roundPick += '<option value="' + i + '"' + (i === st.printRound ? ' selected' : '') + '>' + (st.printWhat === 'standings' ? 'After round ' : 'Round ') + i + '</option>';

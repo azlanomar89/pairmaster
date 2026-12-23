@@ -50,6 +50,7 @@ up to 500 players and 60-player, 59-round events.
 
 ## Versions
 
+- **1.8.8**: a second pairing sheet on the Print tab, **Pairings (one line per player, by ranking)**: every player has a line of their own in ranking order, with their table and opponent beside it, so each name is on the sheet twice and a player finds their own line by their place. The sheet with one line per table is still there. Nothing else changes.
 - **1.8.7**: after a review of 1.8.6. When a rematch cannot be avoided (late rounds of a small division), the Australian and
   Lagged draws now take as few as they have to, and schoolmates meet before anyone has an avoidable rematch; rounds that need
   no rematch are drawn exactly as before. **New** keeps the tournament it replaces: **Restore previous tournament** on the
