@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-PYv6EwU+sfoqr6SzzAYrJsqyWpcbbPD/fK9XGaoxvHU='; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-wwvI2+KgaWS/wesrI13VJ7i5ovqaTJRp8ZpMrApV4oo='; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
 <title>PairMaster</title>
 <style>
 :root {
@@ -200,13 +200,21 @@ td.more { display: none; }
 td.pname { white-space: nowrap; }
 .two-col { display: grid; grid-template-columns: repeat(2, max-content); gap: 0 36px; align-items: start; }
 @media screen and (max-width: 760px) { .two-col { grid-template-columns: minmax(0, 1fr); } }
-table.pairlist td { white-space: nowrap; }   /* a name stays on one line, so 44 players fit two pages */
+/* Pairing sheets. On screen a name stays on one line (the preview scrolls). On paper the two sheets are set a little
+   smaller and tighter so two 20-letter names and the figures fit across A4 on one line; names made of very wide
+   letters may still wrap, which is better than running off the edge of the page. */
+@media screen { table.pairlist td { white-space: nowrap; } }
+@media print {
+  #print-area table.pairlist, #print-area table.pairtable { font-size: 11pt; }
+  #print-area .pairlist td, #print-area .pairlist th, #print-area .pairtable td, #print-area .pairtable th { padding: 3px 6px; }
+  #print-area .pairlist .num, #print-area .pairtable .num { white-space: nowrap; }
+}
 
 </style>
 </head>
 <body>
 <header class="topbar no-print">
-  <div class="brand">PairMaster <span class="version">1.8.8</span> <a class="update-link" id="btn-updates" href="https://github.com/azlanomar89/pairmaster/releases/latest" target="_blank" rel="noopener" title="Opens the PairMaster download page in your browser, where the newest version is listed. Nothing from your tournament is sent.">Check for a newer version</a></div>
+  <div class="brand">PairMaster <span class="version">1.8.9</span> <a class="update-link" id="btn-updates" href="https://github.com/azlanomar89/pairmaster/releases/latest" target="_blank" rel="noopener" title="Opens the PairMaster download page in your browser, where the newest version is listed. Nothing from your tournament is sent.">Check for a newer version</a></div>
   <div class="event" id="event-label"></div>
   <div class="spacer"></div>
   <span class="saved" id="saved-label"></span>
@@ -2358,7 +2366,7 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
   var FORMAT = 'PairMaster event', FORMAT_VERSION = 1;
   var SKIP = { lastSavedName: true, lastBackupRounds: true };
 
-  PM.APP_VERSION = '1.8.8'; // filled in by build.py
+  PM.APP_VERSION = '1.8.9'; // filled in by build.py
   PM.APP_BUILT = '2026-12-23';     // the day this copy was built (YYYY-MM-DD), filled in by build.py
 
   // An offline reminder for an old copy (PairMaster never checks the internet itself). builtIso: the build day;
@@ -4132,7 +4140,7 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
     }
     var stHead = showSt ? '<th class="num">Wins</th><th class="num">' + (key === 'total' ? 'Total' : 'Spread') + '</th>' : '';
     var h = '<h1>' + esc(s.name) + ' – Pairings for round ' + r + '</h1><h2>' + esc(st.t.title) + ' · ' + esc(st.t.date) +
-      (showSt ? ' · standings after round ' + prev : '') + '</h2><table><thead><tr><th class="num">Table</th><th>Player</th>' + stHead +
+      (showSt ? ' · standings after round ' + prev : '') + '</h2><table class="pairtable"><thead><tr><th class="num">Table</th><th>Player</th>' + stHead +
       '<th>Opponent</th>' + stHead + '</tr></thead><tbody>';
     PM.resultSlips(st.t, si, r).forEach(function (x) {
       h += '<tr><td class="num">' + (x.table || '') + '</td>' + who(x.a, x.aFirst) + who(x.b, x.bFirst) + '</tr>';
