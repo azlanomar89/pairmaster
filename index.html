@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-O2/7xwT06OH+hywSkC0212CsIBQO1QzRNgvEvk2dNi0='; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-UVWtNGHzQ1DRUS2er65+7kO6p/yG/SDkXk/51VYhOiY='; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
 <title>PairMaster</title>
 <style>
 :root {
@@ -214,7 +214,7 @@ td.pname { white-space: nowrap; }
 </head>
 <body>
 <header class="topbar no-print">
-  <div class="brand">PairMaster <span class="version">1.9.0</span> <a class="update-link" id="btn-updates" href="https://github.com/azlanomar89/pairmaster/releases/latest" target="_blank" rel="noopener" title="Opens the PairMaster download page in your browser, where the newest version is listed. Nothing from your tournament is sent.">Check for a newer version</a></div>
+  <div class="brand">PairMaster <span class="version">1.9.1</span> <a class="update-link" id="btn-updates" href="https://github.com/azlanomar89/pairmaster/releases/latest" target="_blank" rel="noopener" title="Opens the PairMaster download page in your browser, where the newest version is listed. Nothing from your tournament is sent.">Check for a newer version</a></div>
   <div class="event" id="event-label"></div>
   <div class="spacer"></div>
   <span class="saved" id="saved-label"></span>
@@ -2151,6 +2151,7 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
     places = Math.max(1, places || 3);
     var key = t.rankMethod === 'A' ? 'total' : 'spread';
     var rows = PM.standings(t, sec, upTo);
+    if (PM.playoffRows) rows = PM.playoffRows(t, sec, rows);   // finalists of a playoff that counts come first among equals
     var out = {
       round: upTo, key: key,
       places: [],
@@ -2179,6 +2180,17 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
         out.playoff = ps;
       }
     }
+    // The two finalists hold 1st and 2nd between them, played or still to play: anyone level with them in the
+    // Swiss standings is 3rd, whichever finalist wins.
+    if (ps && out.places.length > 2) {
+      var third = out.places.filter(function (x) { return x.idx !== ps.a && x.idx !== ps.b && x.place <= 2; });
+      third.forEach(function (x) { x.place = 3; });
+      var on3 = out.places.filter(function (x) { return x.place === 3; });
+      on3.forEach(function (x) { x.tied = on3.length > 1; });
+      if (!ps.done) out.places.forEach(function (x) { if (x.idx === ps.a || x.idx === ps.b) x.tied = false; });
+    }
+    // While the playoff is being played its two finalists are not yet 1st and 2nd.
+    if (ps && !ps.done) { out.playoffPending = true; out.places.forEach(function (x) { if (x.idx === ps.a || x.idx === ps.b) x.pending = true; }); }
     // With a single prize place the playoff winner is that place (the loop above needs two places to swap).
     var soleByPlayoff = false;
     if (ps && ps.done && places === 1 && out.places.length) {
@@ -2186,8 +2198,9 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
       if (wr) { out.places = [{ place: 1, idx: ps.winner, wins: wr.wins, value: wr[key], tied: false, playoff: true }]; out.playoff = ps; soleByPlayoff = true; }
     }
     // ...and anyone below the cut who is tied with the last place listed.
+    // (not below a playoff finalist: the playoff, not the Swiss standing, gave that place)
     var last = out.places[out.places.length - 1];
-    if (!soleByPlayoff) rows.slice(places).forEach(function (r) {
+    if (!soleByPlayoff && !(last && (last.playoff || (last.pending && places >= 2)))) rows.slice(places).forEach(function (r) {
       if (last && r.wins === last.wins && r[key] === last.value) {
         out.places.push({ place: last.place, idx: r.idx, wins: r.wins, value: r[key], tied: true });
         last.tied = true;
@@ -2479,7 +2492,7 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
   var FORMAT = 'PairMaster event', FORMAT_VERSION = 1;
   var SKIP = { lastSavedName: true, lastBackupRounds: true };
 
-  PM.APP_VERSION = '1.9.0'; // filled in by build.py
+  PM.APP_VERSION = '1.9.1'; // filled in by build.py
   PM.APP_BUILT = '2026-12-24';     // the day this copy was built (YYYY-MM-DD), filled in by build.py
 
   // An offline reminder for an old copy (PairMaster never checks the internet itself). builtIso: the build day;
@@ -2594,11 +2607,25 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
 
   // A playoff only counts while its two finalists are still 1st and 2nd (in either order) in the standings;
   // if later rounds or a score correction changed that, it is stale and the director should start it again.
+  // Players exactly level on wins and spread (or total) are in no fixed order, so the test is that nobody else
+  // is ahead of either finalist: the order of the player list must not decide whether a playoff counts.
   PM.playoffStale = function (t, sec) {
     var po = sec.playoff;
     if (!po) return false;
-    var rows = PM.standings(t, sec), top = rows.slice(0, 2).map(function (r) { return r.idx; });
-    return !(top.indexOf(po.a) >= 0 && top.indexOf(po.b) >= 0);
+    var rows = PM.standings(t, sec), k = t.rankMethod === 'A' ? 'total' : 'spread', by = {};
+    rows.forEach(function (r) { by[r.idx] = r; });
+    var a = by[po.a], b = by[po.b];
+    if (!a || !b) return true;
+    var ahead = function (r, x) { return r.wins > x.wins || (r.wins === x.wins && r[k] > x[k]); };
+    return rows.some(function (r) { return r !== a && r !== b && (ahead(r, a) || ahead(r, b)); });
+  };
+  // The standings rows with the two finalists of a playoff that counts moved to the front (they are 1st and 2nd,
+  // possibly level with others). Without such a playoff the rows come back as they are.
+  PM.playoffRows = function (t, sec, rows) {
+    var po = sec.playoff;
+    if (!po || PM.playoffStale(t, sec)) return rows;
+    var fin = rows.filter(function (r) { return r.idx === po.a || r.idx === po.b; });
+    return fin.length === 2 ? fin.concat(rows.filter(function (r) { return r.idx !== po.a && r.idx !== po.b; })) : rows;
   };
 
   PM.playoffStatus = function (sec) {
@@ -4430,7 +4457,7 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
     var val = function (v) { return pz.key === 'total' ? v + ' total' : fmtSigned(v); };
     h += '<table><thead><tr><th>Prize</th><th>Winner</th><th>Details</th></tr></thead><tbody>';
     pz.places.forEach(function (x) {
-      h += '<tr><td>' + ordinal(x.place) + ' place' + (x.tied ? ' (tied)' : '') + (x.playoff ? ' (playoff)' : '') + '</td><td><b>' + nm(s, x.idx) + '</b></td><td>' +
+      h += '<tr><td>' + (x.pending ? 'Finalist (playoff to come)' : ordinal(x.place) + ' place' + (x.tied ? ' (tied)' : '') + (x.playoff ? ' (playoff)' : '')) + '</td><td><b>' + nm(s, x.idx) + '</b></td><td>' +
         PM.winsText(x.wins) + ', ' + val(x.value) + '</td></tr>';
     });
     function game(label, rec, what) {
