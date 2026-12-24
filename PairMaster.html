@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-59YtvNMRrr1bMIAjjrm+bUPw5z8hvfUpcneOgpxLJOU='; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-O2/7xwT06OH+hywSkC0212CsIBQO1QzRNgvEvk2dNi0='; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
 <title>PairMaster</title>
 <style>
 :root {
@@ -214,7 +214,7 @@ td.pname { white-space: nowrap; }
 </head>
 <body>
 <header class="topbar no-print">
-  <div class="brand">PairMaster <span class="version">1.8.10</span> <a class="update-link" id="btn-updates" href="https://github.com/azlanomar89/pairmaster/releases/latest" target="_blank" rel="noopener" title="Opens the PairMaster download page in your browser, where the newest version is listed. Nothing from your tournament is sent.">Check for a newer version</a></div>
+  <div class="brand">PairMaster <span class="version">1.9.0</span> <a class="update-link" id="btn-updates" href="https://github.com/azlanomar89/pairmaster/releases/latest" target="_blank" rel="noopener" title="Opens the PairMaster download page in your browser, where the newest version is listed. Nothing from your tournament is sent.">Check for a newer version</a></div>
   <div class="event" id="event-label"></div>
   <div class="spacer"></div>
   <span class="saved" id="saved-label"></span>
@@ -296,6 +296,11 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
       if (s.totalRounds > PM.MAX_ROUNDS) s.totalRounds = PM.MAX_ROUNDS;   // a file from before the limit
       s.name = PM.plainText(s.name);
       if (s.highWord) { s.highWord.text = PM.plainText(s.highWord.text); s.highWord.score = PM.highWordScore(s.highWord.score); }
+      if (s.classPlaces !== undefined) s.classPlaces = PM.classPlacesCount(s.classPlaces);
+      if (s.classBands !== undefined || s.classRest !== undefined) {
+        var cb = PM.classBandsClean(s.classBands, s.classRest);
+        s.classBands = cb.bands; s.classRest = cb.rest;
+      }
       s.players.forEach(function (pl) { pl.name = PM.plainText(pl.name); });
     });
     return t;
@@ -687,6 +692,11 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
       if (s.avoidSameSchool !== undefined && typeof s.avoidSameSchool !== 'boolean') return false;
       if (s.useClasses !== undefined && typeof s.useClasses !== 'boolean') return false;
       if (s.useRatings !== undefined && typeof s.useRatings !== 'boolean') return false;
+      if (!count(s.classPlaces) || (s.onePrizeEach !== undefined && typeof s.onePrizeEach !== 'boolean')) return false;
+      if (s.classRest !== undefined && typeof s.classRest !== 'string') return false;
+      if (s.classBands !== undefined && !(Array.isArray(s.classBands) && s.classBands.every(function (b) {
+        return !!b && typeof b === 'object' && typeof b.klass === 'string' && Number.isInteger(b.from);
+      }))) return false;
       var po = s.playoff, nP = s.players.length;
       var idxOK = function (v) { return Number.isInteger(v) && v >= 0 && v < nP; };
       if (po !== undefined && (!po || typeof po !== 'object' || !idxOK(po.a) || !idxOK(po.b) || po.a === po.b ||
@@ -792,6 +802,45 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
   // Ratings are optional, always: a blank, "unrated" or odd-looking rating just means the player is unrated.
   PM.ratingOf = function (pl) { return Number.isInteger(pl && pl.rating) && pl.rating > 0 ? pl.rating : null; };
 
+  // Classes for prizes in one field (1.9.0). How many prize places each class has: 1 to 50, as the overall places.
+  PM.classPlacesCount = function (v) { var n = typeof v === 'number' ? Math.floor(v) : parseInt(v, 10); return n > 0 ? Math.min(50, n) : 1; };
+  function classLabel(v) { return (typeof v === 'string' ? v : '').replace(/\s+/g, ' ').trim().slice(0, 20).trim(); }
+  // The rating cut-offs the TD typed: a class and the lowest rating that is in it. Highest first, at most 10;
+  // a row without a class or without a rating from 1 to 9999 is dropped, and so is a second row with the same rating. rest: the class of everyone below.
+  PM.classBandsClean = function (bands, rest) {
+    var out = [];
+    (Array.isArray(bands) ? bands : []).forEach(function (b) {
+      var k = b && typeof b === 'object' ? classLabel(b.klass) : '';
+      if (k && Number.isInteger(b.from) && b.from >= 1 && b.from <= 9999 &&
+          !out.some(function (x) { return x.from === b.from; })) out.push({ klass: k, from: b.from });   // one class per cut-off
+    });
+    out.sort(function (x, y) { return y.from - x.from; });
+    return { bands: out.slice(0, 10), rest: classLabel(rest) };
+  };
+  // The class of a rating: the highest cut-off it reaches. Unrated (null) or below every cut-off: the rest.
+  PM.classFromRating = function (bands, rest, rating) {
+    var best = null;
+    if (Number.isInteger(rating)) (bands || []).forEach(function (b) { if (rating >= b.from && (!best || b.from > best.from)) best = b; });
+    return best ? best.klass : (rest || '');
+  };
+  // What "Fill classes from ratings" would do: changes lists every player whose Class box would change;
+  // replaced counts those who already have a different class typed in (capitals and spaces aside), so the
+  // page can ask first. Nothing is written unless apply is true. 
+  PM.fillClasses = function (sec, apply) {
+    var c = PM.classBandsClean(sec.classBands, sec.classRest), out = { changes: [], replaced: 0 };
+    var same = function (a, b) { return String(a || '').replace(/\s+/g, ' ').trim().toUpperCase() === b.toUpperCase(); };
+    sec.players.forEach(function (pl, idx) {
+      var to = PM.classFromRating(c.bands, c.rest, PM.ratingOf(pl)), from = pl.klass || '';
+      // No class to give: a class that came from a cut-off is taken away again (the rating was corrected); a typed one stays.
+      if (!to && !c.bands.some(function (b) { return same(from, b.klass); })) return;
+      if (from === to) return;
+      out.changes.push({ idx: idx, from: from, to: to });
+      if (to && from.trim() && !same(from, to)) out.replaced++;
+      if (apply === true) { if (to) pl.klass = to; else delete pl.klass; }
+    });
+    return out;
+  };
+
   // What was typed in a rating box: a rating (1 to 4 digits), empty (= unrated) or a typo to reject.
   PM.ratingInput = function (text) {
     var v = String(text === undefined || text === null ? '' : text).trim();
@@ -838,9 +887,19 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
 
   PM.hasGames = function (sec) { return PM.roundsDrawn(sec) > 0; };
 
+  // Take player p out of the list (no games may exist: they name players by their place in the list). A playoff
+  // names its two finalists the same way: it goes when one of them leaves, and otherwise keeps the same two people.
+  PM.takePlayer = function (sec, p) {
+    var pl = sec.players.splice(p, 1)[0], po = sec.playoff;
+    if (po) {
+      if (po.a === p || po.b === p) delete sec.playoff;
+      else { if (po.a > p) po.a--; if (po.b > p) po.b--; }
+    }
+    return pl;
+  };
   PM.removePlayer = function (sec, p) {
     if (PM.hasGames(sec)) throw new Error('Players can only be removed before the first draw. Mark them as missing instead.');
-    sec.players.splice(p, 1);
+    PM.takePlayer(sec, p);
   };
 })(PM);
 
@@ -2085,6 +2144,7 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
 
   // places: how many top places to list. upTo: last round counted (default: last finished round).
   // opts.from/opts.to: also rank players over those rounds only ("best of day 2").
+  // opts.prizePlaces: how many of those places carry a prize, when fewer than places (see the class prizes below).
   PM.prizeList = function (t, sec, places, upTo, opts) {
     opts = opts || {};
     if (upTo === undefined || upTo === null) upTo = PM.roundsComplete(sec);
@@ -2119,9 +2179,15 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
         out.playoff = ps;
       }
     }
+    // With a single prize place the playoff winner is that place (the loop above needs two places to swap).
+    var soleByPlayoff = false;
+    if (ps && ps.done && places === 1 && out.places.length) {
+      var wr = rows.filter(function (r) { return r.idx === ps.winner; })[0];
+      if (wr) { out.places = [{ place: 1, idx: ps.winner, wins: wr.wins, value: wr[key], tied: false, playoff: true }]; out.playoff = ps; soleByPlayoff = true; }
+    }
     // ...and anyone below the cut who is tied with the last place listed.
     var last = out.places[out.places.length - 1];
-    rows.slice(places).forEach(function (r) {
+    if (!soleByPlayoff) rows.slice(places).forEach(function (r) {
       if (last && r.wins === last.wins && r[key] === last.value) {
         out.places.push({ place: last.place, idx: r.idx, wins: r.wins, value: r[key], tied: true });
         last.tied = true;
@@ -2148,17 +2214,33 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
       else if (row.spread === out.bestSpread.spread) out.bestSpread.players.push(row.idx);
     });
 
-    // Best player in each class (only when the division uses classes): the first of that class in the standings.
+    // Class prizes (only when the division uses classes): the first classPlaces of each class in the standings,
+    // with ties shared and listed as for the overall places. players/wins/value are the holders of 1st in the class.
+    // onePrizeEach: a player on the overall list above is left out, so each class lists its next best.
     out.classes = [];
     if (sec.useClasses === true) {
-      var seen = {};
+      var seen = {}, groups = [], nClass = PM.classPlacesCount(sec.classPlaces), taken = {};
+      // (the final report asks for one place more than there are prizes when a playoff decides 1st: opts.prizePlaces
+      // is then the real number of prizes, so the losing finalist is not counted as a prize winner)
+      var nPrize = opts.prizePlaces > 0 ? opts.prizePlaces : places;
+      if (sec.onePrizeEach === true) out.places.forEach(function (x) { if (x.place <= nPrize) taken[x.idx] = true; });
       rows.forEach(function (row) {
-        var k = classKey(sec.players[row.idx]), key = k.toUpperCase();
-        if (!k) return;
-        if (!seen[key]) { seen[key] = { klass: k, players: [row.idx], wins: row.wins, value: row[out.key] }; out.classes.push(seen[key]); }
-        else if (seen[key].wins === row.wins && seen[key].value === row[out.key]) seen[key].players.push(row.idx);
+        var k = classKey(sec.players[row.idx]), ck = k.toUpperCase();
+        if (!k || taken[row.idx]) return;
+        if (!seen[ck]) { seen[ck] = { klass: k, rows: [] }; groups.push(seen[ck]); }
+        seen[ck].rows.push(row);
+      });
+      groups.forEach(function (g) {
+        var pl = topWithTies(g.rows, key, nClass), lastC = pl[pl.length - 1];
+        g.rows.slice(nClass).forEach(function (r) {
+          if (r.wins === lastC.wins && r[key] === lastC.value) { pl.push({ place: lastC.place, idx: r.idx, wins: r.wins, value: r[key], tied: true }); lastC.tied = true; }
+        });
+        var first = pl.filter(function (x) { return x.place === 1; });
+        out.classes.push({ klass: g.klass, places: pl, players: first.map(function (x) { return x.idx; }), wins: pl[0].wins, value: pl[0].value });
       });
       out.classes.sort(function (a, b) { return a.klass.localeCompare(b.klass); });
+      // One prize each, and the only overall prize is still being played for: who is left for the classes is not known yet.
+      if (sec.onePrizeEach === true && ps && !ps.done && nPrize < 2) { out.classes = []; out.classesPending = true; }
     }
 
     // Tuff luck (three closest losses), lucky stiff (three narrowest wins), highest average score.
@@ -2228,6 +2310,7 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
   function ordinal(n) { var s = ['th', 'st', 'nd', 'rd'], v = n % 100; return n + (s[(v - 20) % 10] || s[v] || s[0]); }
   function signed(v) { return v > 0 ? '+' + v : String(v); }
   function winsText(w) { return PM.fmtWins(w) + (w === 1 ? ' win' : ' wins'); }
+  PM.winsText = winsText;
   PM.ordinal = ordinal;
 
   // Finished: the last round (or a later one, when the event ran over) is complete and no further round is drawn.
@@ -2239,6 +2322,21 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
   PM.prizePlaces = function (sec) {
     var n = sec && sec.prizes;
     return Number.isInteger(n) && n > 0 ? Math.min(50, n) : 3;
+  };
+
+  // The class prizes as lines to print, for the prize list and the final report alike: one line per class place.
+  // With one place per class the line reads "Best A", as it always has; with more, "A 1st", "A 2nd (tied)".
+  // label is plain text (the class is what the TD typed): escape it before putting it in a page.
+  PM.classPrizeLines = function (pz, sec) {
+    var one = PM.classPlacesCount(sec.classPlaces) === 1, out = [];
+    (pz.classes || []).forEach(function (c) {
+      if (one) { out.push({ label: 'Best ' + c.klass, players: c.players, wins: c.wins, value: c.value }); return; }
+      groups(c.places).forEach(function (g) {
+        out.push({ label: c.klass + ' ' + ordinal(g[0].place) + (g.length > 1 ? ' (tied)' : ''),
+          players: g.map(function (x) { return x.idx; }), wins: g[0].wins, value: g[0].value });
+      });
+    });
+    return out;
   };
 
   // name(p) gives the text for a player (plain, not HTML-escaped).
@@ -2257,7 +2355,8 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
     games('High game', pz.highGame, function (g) { return String(g.score); });
     many('Best spread', pz.bestSpread.players, signed(pz.bestSpread.spread));
     if (pz.highWord) out.push({ label: 'High word', lines: [pz.highWord.text + ' ' + pz.highWord.score] });
-    (pz.classes || []).forEach(function (c) { many('Best ' + c.klass, c.players, winsText(c.wins) + ', ' + val(c.value)); });
+    PM.classPrizeLines(pz, sec).forEach(function (l) { many(l.label, l.players, winsText(l.wins) + ', ' + val(l.value)); });
+    if (pz.classesPending) out.push({ label: 'Class prizes', lines: ['decided after the playoff'] });
     if (ex.tuff) many('Tuff luck', pz.tuffLuck.players, 'three closest losses total ' + pz.tuffLuck.total);
     if (ex.lucky) many('Lucky stiff', pz.luckyStiff.players, 'three narrowest wins total ' + pz.luckyStiff.total);
     if (ex.average) many('Highest average', pz.average.players, pz.average.avg + ' a game');
@@ -2277,7 +2376,7 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
     // With one prize place and a playoff final, both finalists are worked out (the playoff decides 1st), then 2nd
     // goes back to the rest of the field.
     var places = PM.prizePlaces(sec), wide = places === 1 && sec.playoff ? 2 : places;
-    var pz = PM.prizeList(t, sec, wide, round, { from: ex.from, to: ex.to }), moved = [];
+    var pz = PM.prizeList(t, sec, wide, round, { from: ex.from, to: ex.to, prizePlaces: places }), moved = [];
     var ps0 = PM.playoffStatus ? PM.playoffStatus(sec) : null;
     if (wide > places && !(ps0 && !pz.playoffStale && !ps0.done)) {   // while the playoff is on, both stay finalists
       moved = pz.places.filter(function (x) { return x.place !== 1; });
@@ -2380,7 +2479,7 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
   var FORMAT = 'PairMaster event', FORMAT_VERSION = 1;
   var SKIP = { lastSavedName: true, lastBackupRounds: true };
 
-  PM.APP_VERSION = '1.8.10'; // filled in by build.py
+  PM.APP_VERSION = '1.9.0'; // filled in by build.py
   PM.APP_BUILT = '2026-12-24';     // the day this copy was built (YYYY-MM-DD), filled in by build.py
 
   // An offline reminder for an old copy (PairMaster never checks the internet itself). builtIso: the build day;
@@ -3288,6 +3387,7 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
         '<span class="hint">to</span><input id="s-sch-to" type="number" min="1" style="width:56px" placeholder="all" value="' + (s.schoolTo || '') + '">' : '') + '</div>' +
       (schools ? '<p class="hint">Type each player\'s school or club. The draw keeps schoolmates apart where it can (rematches are still avoided first).' +
         (noSchool ? ' <b>' + noSchool + ' player' + (noSchool === 1 ? ' has' : 's have') + ' no school yet</b> and can be paired with anyone.' : '') + '</p>' : '') +
+      (classes ? classPrizePanel(s, ratings) : '') +
       '<p class="hint">' + (started
         ? 'The draw has started. Players who leave should be marked <b>Missing</b> – they get a designated loss each round and are left out of the draw.'
         : 'Enter players in rating order, highest first, before the first draw. Add <b>@12</b> to a name to fix that player to table 12, or <b>@R</b> for a fixed table near the front.') + '</p>';
@@ -3361,6 +3461,7 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
     }
     $('s-school').onchange = function () { if (this.checked) s.avoidSameSchool = true; else delete s.avoidSameSchool; changed(); };
     $('s-class').onchange = function () { if (this.checked) s.useClasses = true; else delete s.useClasses; changed(); };
+    bindClassPrizes(s);
     function roundSetting(id, key) { if ($(id)) $(id).onchange = function () { var n = parseInt(this.value, 10); if (n > 0) s[key] = n; else delete s[key]; changed(); }; }
     roundSetting('s-sch-from', 'schoolFrom'); roundSetting('s-sch-to', 'schoolTo');
     $('s-rating').onchange = function () { if (this.checked) s.useRatings = true; else delete s.useRatings; changed(); };
@@ -3439,7 +3540,7 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
         if (this.value === '') return;
         var to = st.t.sections[+this.value];
         if (PM.hasGames(to)) { alert('Division ' + to.name + ' has already started.'); return render(); }
-        var pl = s.players.splice(+this.dataset.move, 1)[0];
+        var pl = PM.takePlayer(s, +this.dataset.move);
         to.players.push(pl); changed();
       };
     });
@@ -4244,6 +4345,82 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
     }
     return h;
   }
+  // Players tab, under "Classes for prizes": how many places each class has, whether a player may take an overall
+  // prize and a class prize, and (with ratings) the cut-offs that fill the Class column at the press of a button.
+  var bandsOpen = false;   // the cut-offs panel stays open across redraws once the TD has opened it
+  function classPrizePanel(s, ratings) {
+    var h = '<div class="row"><label for="s-class-places" title="How many prizes each class has: 3 lists 1st, 2nd and 3rd of every class on the prize list.">Places in each class</label>' +
+      '<input id="s-class-places" type="number" min="1" max="50" style="width:64px" value="' + PM.classPlacesCount(s.classPlaces) + '">' +
+      '<label title="Unticked: a player with an overall prize can also win a class prize. Ticked: players with an overall prize are left out of the class prizes, and each class lists its next best."><input type="checkbox" id="s-one-prize"' +
+      (s.onePrizeEach === true ? ' checked' : '') + '> A player takes one prize only</label></div>';
+    if (!ratings) return h + '<p class="hint">Type each player\'s class. To fill the classes in from ratings instead, tick <b>Ratings</b>.</p>';
+    var c = PM.classBandsClean(s.classBands, s.classRest), rows = c.bands.slice();
+    if (rows.length < 10) rows.push({ klass: '', from: '' });
+    h += '<details class="class-bands"' + (c.bands.length || c.rest || bandsOpen ? ' open' : '') + '><summary class="hint">Classes from ratings' +
+      (c.bands.length ? ': ' + esc(classBandsText(c)) : ' (optional)') + '</summary>' +
+      '<p class="hint">For each class give the lowest rating that is in it, then press the button. Classes typed by hand still work; press the button again after correcting a rating.</p>';
+    rows.forEach(function (b, i) {
+      h += '<div class="row"><label for="band-k' + i + '">Class</label><input id="band-k' + i + '" data-band-k="' + i + '" class="school-input" maxlength="20" size="8" value="' + esc(b.klass) + '">' +
+        '<label for="band-f' + i + '">from rating</label><input id="band-f' + i + '" data-band-f="' + i + '" inputmode="numeric" maxlength="4" style="width:64px" value="' + b.from + '">' +
+        (b.klass ? '<button class="small" data-band-del="' + i + '" aria-label="Remove class ' + esc(b.klass) + '">Remove</button>' : '') + '</div>';
+    });
+    h += '<div class="row"><label for="s-class-rest" title="The class of everyone below the lowest rating above, and of unrated players">Everyone else</label>' +
+      '<input id="s-class-rest" class="school-input" maxlength="20" size="8" value="' + esc(c.rest) + '">' +
+      '<button id="s-fill-classes" class="small">Fill classes from ratings</button></div></details>';
+    return h;
+  }
+  // "A 1701 and above, B 1551 to 1700, D everyone else" for the summary line.
+  function classBandsText(c) {
+    var parts = c.bands.map(function (b, i) {
+      return b.klass + ' ' + b.from + (i === 0 || c.bands[i - 1].from === b.from ? ' and above' : ' to ' + (c.bands[i - 1].from - 1));
+    });
+    if (c.rest) parts.push(c.rest + ' everyone else');
+    return parts.join(', ');
+  }
+  function bindClassPrizes(s) {
+    var main = $('main');
+    if (!$('s-class-places')) return;
+    $('s-class-places').onchange = function () { var n = PM.classPlacesCount(this.value); if (n > 1) s.classPlaces = n; else delete s.classPlaces; changed(); };
+    $('s-one-prize').onchange = function () { if (this.checked) s.onePrizeEach = true; else delete s.onePrizeEach; changed(); };
+    if (!$('s-fill-classes')) return;
+    main.querySelector('details.class-bands').ontoggle = function () { bandsOpen = this.open; };
+    // Rows as typed. A row is kept once it has both a class and a rating; a half-typed row stays on screen untouched.
+    function readBands(skip) {
+      var raw = [], half = false;
+      main.querySelectorAll('[data-band-k]').forEach(function (inp) {
+        var i = inp.dataset.bandK, k = inp.value.trim(), f = PM.ratingInput(main.querySelector('[data-band-f="' + i + '"]').value);
+        if (i === skip) return;
+        if (k && f.valid && f.rating) raw.push({ klass: k, from: f.rating }); else if (k || !f.valid || f.rating) half = true;
+      });
+      var c = PM.classBandsClean(raw, $('s-class-rest').value);
+      if (c.bands.length) s.classBands = c.bands; else delete s.classBands;
+      if (c.rest) s.classRest = c.rest; else delete s.classRest;
+      return half;
+    }
+    main.querySelectorAll('[data-band-k], [data-band-f]').forEach(function (inp) {
+      inp.onchange = function () {
+        // A typo keeps what was there before, as the Rating column does (clearing it would drop the whole row).
+        if (this.dataset.bandF !== undefined && !PM.ratingInput(this.value).valid) { alert('A rating is a number from 1 to 9999.'); this.value = this.defaultValue; }
+        var me = this, mine = PM.ratingInput(this.value).rating;
+        if (this.dataset.bandF !== undefined && mine && [].some.call(main.querySelectorAll('[data-band-f]'), function (o) { return o !== me && PM.ratingInput(o.value).rating === mine; })) {
+          alert('Another class already starts at ' + mine + '. Give each class its own lowest rating.'); this.value = this.defaultValue === String(mine) ? '' : this.defaultValue;
+        }
+        if (readBands()) save(); else changed();
+      };
+    });
+    main.querySelectorAll('[data-band-del]').forEach(function (btn) { btn.onclick = function () { readBands(this.dataset.bandDel); changed(); }; });
+    $('s-class-rest').onchange = function () { if (readBands()) save(); else changed(); };
+    $('s-fill-classes').onclick = function () {
+      if (readBands()) { save(); alert('One row has a class without a rating, or a rating without a class. Finish it or clear it first.'); return; }
+      if (!s.classBands && !s.classRest) { alert('Enter at least one class and the lowest rating that is in it first.'); return; }
+      var r = PM.fillClasses(s);
+      if (!r.changes.length) { alert('Every player\'s class already matches the ratings.'); return; }
+      if (r.replaced && !confirm('This replaces the class that was typed in for ' + r.replaced + ' player' + (r.replaced === 1 ? '' : 's') + '. Go on?')) { changed(); return; }
+      PM.fillClasses(s, true); changed();
+      alert('The class of ' + r.changes.length + ' player' + (r.changes.length === 1 ? '' : 's') + ' was set from the ratings.');
+    };
+  }
+
   function prizesPrint(s) {
     var ex = s.prizeExtras || {};
     var pz = PM.prizeList(st.t, s, s.prizes || 3, null, { from: ex.from, to: ex.to }), drawn = PM.roundsDrawn(s);
@@ -4254,7 +4431,7 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
     h += '<table><thead><tr><th>Prize</th><th>Winner</th><th>Details</th></tr></thead><tbody>';
     pz.places.forEach(function (x) {
       h += '<tr><td>' + ordinal(x.place) + ' place' + (x.tied ? ' (tied)' : '') + (x.playoff ? ' (playoff)' : '') + '</td><td><b>' + nm(s, x.idx) + '</b></td><td>' +
-        fmtWins(x.wins) + ' wins, ' + val(x.value) + '</td></tr>';
+        PM.winsText(x.wins) + ', ' + val(x.value) + '</td></tr>';
     });
     function game(label, rec, what) {
       if (!rec.games.length) { h += '<tr><td>' + label + '</td><td colspan="2" class="hint">none</td></tr>'; return; }
@@ -4274,7 +4451,8 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
       if (!players.length) { h += '<tr><td>' + label + '</td><td colspan="2" class="hint">nobody qualifies</td></tr>'; return; }
       players.forEach(function (p, i) { h += '<tr><td>' + (i ? '' : label) + '</td><td><b>' + nm(s, p) + '</b></td><td>' + detail + '</td></tr>'; });
     }
-    pz.classes.forEach(function (c) { many('Best ' + esc(c.klass), c.players, fmtWins(c.wins) + ' wins, ' + val(c.value)); });
+    PM.classPrizeLines(pz, s).forEach(function (l) { many(esc(l.label), l.players, PM.winsText(l.wins) + ', ' + val(l.value)); });
+    if (pz.classesPending) h += '<tr><td>Class prizes</td><td colspan="2" class="hint">decided after the playoff</td></tr>';
     if (ex.tuff) many('Tuff luck', pz.tuffLuck.players, 'three closest losses total ' + pz.tuffLuck.total);
     if (ex.lucky) many('Lucky stiff', pz.luckyStiff.players, 'three narrowest wins total ' + pz.luckyStiff.total);
     if (ex.average) many('Highest average', pz.average.players, pz.average.avg + ' a game');
@@ -4288,7 +4466,7 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
     }
     if (pz.roundsBest) pz.roundsBest.places.forEach(function (x, i) {
       h += '<tr><td>' + (i ? '' : 'Best in rounds ' + pz.roundsBest.from + '–' + pz.roundsBest.to) + '</td><td><b>' + nm(s, x.idx) + '</b></td><td>' +
-        ordinal(x.place) + (x.tied ? ' (tied)' : '') + ': ' + fmtWins(x.wins) + ' wins, ' + val(x.value) + '</td></tr>';
+        ordinal(x.place) + (x.tied ? ' (tied)' : '') + ': ' + PM.winsText(x.wins) + ', ' + val(x.value) + '</td></tr>';
     });
     h += '</tbody></table><p class="hint">Ties are all listed. Byes and designated results are not counted for the game prizes. ' +
       'Check the list before announcing it: one player may be due more than one prize.</p>';
