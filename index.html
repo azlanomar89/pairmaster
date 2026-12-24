@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-wwvI2+KgaWS/wesrI13VJ7i5ovqaTJRp8ZpMrApV4oo='; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-59YtvNMRrr1bMIAjjrm+bUPw5z8hvfUpcneOgpxLJOU='; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
 <title>PairMaster</title>
 <style>
 :root {
@@ -214,7 +214,7 @@ td.pname { white-space: nowrap; }
 </head>
 <body>
 <header class="topbar no-print">
-  <div class="brand">PairMaster <span class="version">1.8.9</span> <a class="update-link" id="btn-updates" href="https://github.com/azlanomar89/pairmaster/releases/latest" target="_blank" rel="noopener" title="Opens the PairMaster download page in your browser, where the newest version is listed. Nothing from your tournament is sent.">Check for a newer version</a></div>
+  <div class="brand">PairMaster <span class="version">1.8.10</span> <a class="update-link" id="btn-updates" href="https://github.com/azlanomar89/pairmaster/releases/latest" target="_blank" rel="noopener" title="Opens the PairMaster download page in your browser, where the newest version is listed. Nothing from your tournament is sent.">Check for a newer version</a></div>
   <div class="event" id="event-label"></div>
   <div class="spacer"></div>
   <span class="saved" id="saved-label"></span>
@@ -277,11 +277,25 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
     '\u00e6': 'ae', '\u00c6': 'AE', '\u00f8': 'o', '\u00d8': 'O', '\u0131': 'i', '\u0141': 'L', '\u0142': 'l' };
   // 1.8: a file saved before 1.7.4 may hold curly apostrophes and the like; make them plain when it is opened,
   // so the screen shows what the .TOU will hold. Changes the tournament in place and returns it.
+  // The most rounds a division can be planned for (1.8.10). A total typed far too large made the standard draw
+  // plan millions of steps long, and the autosave then stopped. Anything typed is kept between 0 and this.
+  PM.MAX_ROUNDS = 99;
+  PM.roundsCount = function (v) {
+    var n = typeof v === 'number' ? Math.floor(v) : parseInt(v, 10);
+    return n > 0 ? Math.min(PM.MAX_ROUNDS, n) : 0;
+  };
+  // A high word score fits the 3 columns a .TOU gives it: 0 to 999 (1.8.10). A negative one made the whole
+  // high word unreadable in the .TOU.
+  PM.highWordScore = function (v) {
+    var n = typeof v === 'number' ? Math.floor(v) : parseInt(v, 10);
+    return n > 0 ? Math.min(999, n) : 0;
+  };
   PM.plainEvent = function (t) {
     t.title = PM.plainText(t.title); t.date = PM.plainText(t.date);
     t.sections.forEach(function (s) {
+      if (s.totalRounds > PM.MAX_ROUNDS) s.totalRounds = PM.MAX_ROUNDS;   // a file from before the limit
       s.name = PM.plainText(s.name);
-      if (s.highWord) s.highWord.text = PM.plainText(s.highWord.text);
+      if (s.highWord) { s.highWord.text = PM.plainText(s.highWord.text); s.highWord.score = PM.highWordScore(s.highWord.score); }
       s.players.forEach(function (pl) { pl.name = PM.plainText(pl.name); });
     });
     return t;
@@ -1581,7 +1595,7 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
   // When a division is too small for that many rounds without rematches, Australian starts afresh
   // every few rounds (a block may use about 3/4 of the possible opponents).
   PM.standardPlan = function (totalRounds, players, firstRound) {
-    var R = Math.max(1, totalRounds | 0), plan = [{ from: 1, method: FIRST[firstRound] ? firstRound : 'q13' }];
+    var R = PM.roundsCount(totalRounds) || 1, plan = [{ from: 1, method: FIRST[firstRound] ? firstRound : 'q13' }];
     if (R === 1) return plan;
     var k = R <= 8 ? 1 : R <= 12 ? 2 : 3, kothFrom = Math.max(2, R - k + 1);
     if (kothFrom > 2) {
@@ -2366,8 +2380,8 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
   var FORMAT = 'PairMaster event', FORMAT_VERSION = 1;
   var SKIP = { lastSavedName: true, lastBackupRounds: true };
 
-  PM.APP_VERSION = '1.8.9'; // filled in by build.py
-  PM.APP_BUILT = '2026-12-23';     // the day this copy was built (YYYY-MM-DD), filled in by build.py
+  PM.APP_VERSION = '1.8.10'; // filled in by build.py
+  PM.APP_BUILT = '2026-12-24';     // the day this copy was built (YYYY-MM-DD), filled in by build.py
 
   // An offline reminder for an old copy (PairMaster never checks the internet itself). builtIso: the build day;
   // now and snoozeUntil in ms. A note from 60 days after the build, unless "Not now" was chosen until later.
@@ -2747,8 +2761,8 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
       '<p class="hint">Kept in this browser when you clicked New, until you click New again on a tournament with players. It is not a file: use Save for that.</p></div>';
   }
   function save() {
-    undoLog.record(st.t);
-    renderUndo();
+    // Undo must never stand in the way of the autosave: if its copy cannot be made, carry on and save.
+    try { undoLog.record(st.t); renderUndo(); } catch (e) { /* this change cannot be undone; it is still saved below */ }
     // Another tab has saved since: don't put this tab's older copy on top of it (the banner says what to do).
     if (otherTab) { $('saved-label').textContent = 'Not autosaving – PairMaster is open in another tab'; return; }
     try {
@@ -3211,7 +3225,7 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
   function setupPanel() {
     if (!showSetup()) return '';
     return '<div class="card setup" id="setup-panel"><h2>Before you start</h2>' +
-      '<div class="row"><label>How many rounds will this tournament have?</label><input id="su-rounds" type="number" min="1" style="width:70px"></div>' +
+      '<div class="row"><label>How many rounds will this tournament have?</label><input id="su-rounds" type="number" min="1" max="99" style="width:70px"></div>' +
       '<div class="row"><label>How many places get prizes? <span class="hint">(optional)</span></label><input id="su-prizes" type="number" min="1" max="50" style="width:70px"></div>' +
       '<div class="row"><label>A bye or designated win counts as a win by</label><select id="su-bye">' + byeOptions() + '</select>' +
       '<span class="hint">You decide: 1 as in AuPair, or 100, the Malaysian Scrabble Association norm.</span></div>' +
@@ -3261,7 +3275,7 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
     h += '<div class="card"><h2>Division ' + esc(s.name) + ' – ' + s.players.length + ' players</h2>' +
       '<div class="row"><label>Division name</label><input id="s-name" size="16" value="' + esc(s.name) + '">' +
       '<label title="The whole event: for a 13-round event enter 13. Also used by the draw plan and Gibsonization.">Total rounds</label>' +
-      '<input id="s-rounds" type="number" min="1" style="width:64px" value="' + (s.totalRounds || '') + '">' +
+      '<input id="s-rounds" type="number" min="1" max="99" style="width:64px" value="' + (s.totalRounds || '') + '">' +
       '<label title="How many places get prizes. Also used by Gibsonization and the prize list.">Prize places <span class="hint">(optional)</span></label>' +
       '<input id="s-prizes" type="number" min="1" max="50" style="width:64px" value="' + (s.prizes || '') + '">' +
       '<button id="s-sort" class="small">Sort A–Z</button>' +
@@ -3487,7 +3501,7 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
     var ga = cfg.mode === 'off' && !s.prizes ? gibsonAlertFor(s, nextR) : null;
     var h = '<details class="gib"' + (cfg.mode !== 'off' || (ga && ga.needPrizes) ? ' open' : '') + '><summary><b>Gibsonization</b> <span class="hint">' +
       (cfg.mode === 'off' ? 'off' : 'on – ' + cfg.prizes + ' prize' + (cfg.prizes === 1 ? '' : 's')) + '</span></summary>' +
-      '<div class="row"><label title="The whole event, not the round you are drawing: for a 12-round event enter 12">Total rounds in this division (whole event)</label><input id="g-rounds" type="number" min="1" style="width:70px" value="' + (s.totalRounds || '') + '">' +
+      '<div class="row"><label title="The whole event, not the round you are drawing: for a 12-round event enter 12">Total rounds in this division (whole event)</label><input id="g-rounds" type="number" min="1" max="99" style="width:70px" value="' + (s.totalRounds || '') + '">' +
       '<label>Prizes</label><input id="g-prizes" type="number" min="1" style="width:70px" value="' + (s.prizes || '') + '"></div>' +
       '<div class="row"><label>Who is Gibsonized</label><select id="g-mode">' + modeOpts + '</select>' +
       '<label title="Tick if absent players sometimes come back: they then count as able to win their remaining games"><input type="checkbox" id="g-missing"' +
@@ -3537,7 +3551,7 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
       (plan ? esc(PM.planSummary(plan, R)) : 'not set – you choose the method before each draw') + '</span></summary>' +
       '<p class="hint">Set the method for every round now and PairMaster picks it each round. You can still change it for a single draw.</p>' +
       '<div class="row"><label title="The whole event: for a 12-round event enter 12">Total rounds in this division (whole event)</label>' +
-      '<input id="p-rounds" type="number" min="1" style="width:70px" value="' + (R || '') + '">' +
+      '<input id="p-rounds" type="number" min="1" max="99" style="width:70px" value="' + (R || '') + '">' +
       '<button id="p-standard">' + (plan ? 'Replace with the standard plan' : 'Use the standard plan') + '</button>' +
       (plan ? '<button id="p-clear" class="small danger">Remove the plan</button>' : '') + '</div>' +
       '<p class="hint">Standard plan: round 1 your first-round style, then Australian, and King of the Hill for the last round ' +
@@ -3762,7 +3776,7 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
   function setTotalRounds(s, value) { setTotalRoundsQuiet(s, value); changed(); }
   function setTotalRoundsQuiet(s, value) {
     var was = s.totalRounds || 0;
-    s.totalRounds = Math.max(0, parseInt(value, 10) || 0);
+    s.totalRounds = PM.roundsCount(value);
     if (PM.validPlan(s.drawPlan) && s.drawPlanStandard !== true && s.totalRounds !== was) {
       var r = PM.cleanPlan(s.drawPlan, s.totalRounds);
       s.drawPlan = r.plan;
@@ -3940,7 +3954,7 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
       };
     });
     $('hw-text').onchange = function () { s.highWord = { text: PM.plainText(this.value).replace(/\s+/g, ' ').trim(), score: (s.highWord || {}).score || 0 }; save(); };
-    $('hw-score').onchange = function () { s.highWord = { text: (s.highWord || {}).text || '', score: parseInt(this.value, 10) || 0 }; save(); };
+    $('hw-score').onchange = function () { s.highWord = { text: (s.highWord || {}).text || '', score: PM.highWordScore(this.value) }; this.value = s.highWord.score || ''; save(); };
   }
 
   // ---------- standings ----------

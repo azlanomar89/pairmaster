@@ -73,7 +73,7 @@ th { color: var(--muted); font-weight: 600; }
 
 <h2 id="players">3. Players and divisions</h2>
 <p>On the <b>Players</b> tab, set the date, title and how ties are ranked (by <b>spread</b>, the usual choice, or by <b>total score</b>).</p>
-<p>When you start a new tournament, PairMaster first asks <b>how many rounds</b> it will have and <b>how many places get prizes</b> (optional). Click <b>Done</b>, or <b>Skip</b> and fill them in later: each division has <b>Total rounds</b> and <b>Prize places</b> boxes next to its name. These are the same numbers the draw plan, Gibsonization and the prize list use, so you only enter them once, whether or not you use those features. With the total known, the Rounds tab shows "Round 5 of 13", and PairMaster gives the final results when the last round is finished (<a href="#standings">section 8</a>). A new division starts with the same numbers as the first one.</p>
+<p>When you start a new tournament, PairMaster first asks <b>how many rounds</b> it will have (up to 99) and <b>how many places get prizes</b> (optional). Click <b>Done</b>, or <b>Skip</b> and fill them in later: each division has <b>Total rounds</b> and <b>Prize places</b> boxes next to its name. These are the same numbers the draw plan, Gibsonization and the prize list use, so you only enter them once, whether or not you use those features. With the total known, the Rounds tab shows "Round 5 of 13", and PairMaster gives the final results when the last round is finished (<a href="#standings">section 8</a>). A new division starts with the same numbers as the first one.</p>
 <ul>
   <li><b>Enter players in rating order, highest first.</b> The first-round draw and table order depend on it. Type a name and press Enter, or paste a whole list (one name per line).</li>
   <li><b>Ratings (optional)</b>: tick it to add a <b>Rating</b> column. Leave a rating empty for anyone not yet rated: they show as "unrated" and nothing else changes. If a rating is mistyped (for example <code>1650.5</code>), PairMaster says so and keeps the rating the player had. <b>Sort by rating</b> puts rated players first, highest first, and keeps unrated players in your order after them; it only happens when you click it. When pasting, a rating can go anywhere after the name (<code>Ann Lee, 1650, Hillview School</code>), or straight after it with a space (<code>Ann Lee 1650</code>). Ratings are never written to the <code>.TOU</code> file; they are kept in the <code>.pairmaster</code> event file and allow a <b>biggest upset</b> prize.</li>
@@ -125,7 +125,7 @@ th { color: var(--muted); font-weight: 600; }
 <p><b>Who is missing?</b> Click the "3 scores to enter" button to list the games still to come, with their tables.</p>
 <p>Type each player's score and press Enter to move to the next box (on a phone keyboard the key says Next; if the keypad has neither, tap the next box). The result (“Grace Lim wins by 45”) appears as you go, and the counter shows how many scores are still to enter. The <b>Find a player…</b> box finds a game quickly.</p>
 <p>A score under 10 counts as not entered yet. If a score is wrong, just type over it.</p>
-<p>Below the scores you can record the division's <b>high word</b> (the word and player, for example <code>QUIXOTIC Ann Lee</code>, and its score). The high game is found automatically.</p>
+<p>Below the scores you can record the division's <b>high word</b> (the word and player, for example <code>QUIXOTIC Ann Lee</code>, and its score, from 0 to 999). The high game is found automatically.</p>
 
 <h2 id="byes">6. Byes, designated results, missing players</h2>
 <p>Use <b>Change…</b> (or <b>Nongame…</b>) to give a player a designated <b>win</b>, <b>loss</b> or <b>draw</b> instead of a game (for example a forfeit). As in AuPair:</p>
@@ -211,7 +211,7 @@ th { color: var(--muted); font-weight: 600; }
 <h3>How do I get a newer version?</h3>
 <p>A downloaded PairMaster never updates itself: it doesn't connect to the internet. The version you have is shown next to the name at the top. About two months after a copy was made, a note in the bar under the top says how old it is, as a reminder to check; it works out the age from your computer's date, without going online. <b>Not now</b> hides it for 30 days. Click <b>Check for a newer version</b> to see the newest one on the download page. To update: click <b>Save</b> in your current version, download the new zip and replace your old <code>PairMaster.html</code>, then open it (and, if your tournament isn't on screen, <b>Open</b> your <code>.pairmaster</code> file). Newer versions open files saved by older ones. Best between tournaments, not in the middle of one. The web page version (azlanomar89.github.io/pairmaster) is always the newest.</p>
 
-<p class="lead" style="margin-top:48px">PairMaster 1.8.9 by Mohamad Azlan Omar · free software under the MIT licence. Not affiliated with the authors of AuPair or TSH.</p>
+<p class="lead" style="margin-top:48px">PairMaster 1.8.10 by Mohamad Azlan Omar · free software under the MIT licence. Not affiliated with the authors of AuPair or TSH.</p>
 </main>
 </body>
 </html>
