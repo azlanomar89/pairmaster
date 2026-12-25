@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-oXdcgS6EdipNhzJETDRlI8BNCk9JZhwpfMSs65MpwOU='; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-S3gVytM5jbfpRmLPrz9sta3cpPtFcbBD8QCtxyGH/RQ='; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
 <title>PairMaster</title>
 <style>
 :root {
@@ -165,6 +165,8 @@ tr.flash td { animation: flash 1.6s ease-out; }
 
 /* score entry (1.8.3): on a phone each game is stacked, player and box above opponent and box */
 td.more { display: none; }
+/* on a computer screen the two menus of a game stay narrow, whatever their longest choice is, so the table fits its card and names keep to one line */
+@media (min-width: 761px) { table.games td.actions { white-space: normal; } table.games td.actions select[data-ng] { max-width: 9.5em; } table.games td.actions select[data-repair] { max-width: 11.5em; } }
 @media (max-width: 760px) {  /* score entry on a phone */
   table.games, table.games tbody { display: block; }
   table.games thead { display: none; }
@@ -220,7 +222,7 @@ tr.prize-head th { text-align: left; padding-top: 10px; font-size: 1.05em; }
 </head>
 <body>
 <header class="topbar no-print">
-  <div class="brand">PairMaster <span class="version">1.10.0</span> <a class="update-link" id="btn-updates" href="https://github.com/azlanomar89/pairmaster/releases/latest" target="_blank" rel="noopener" title="Opens the PairMaster download page in your browser, where the newest version is listed. Nothing from your tournament is sent.">Check for a newer version</a></div>
+  <div class="brand">PairMaster <span class="version">1.10.1</span> <a class="update-link" id="btn-updates" href="https://github.com/azlanomar89/pairmaster/releases/latest" target="_blank" rel="noopener" title="Opens the PairMaster download page in your browser, where the newest version is listed. Nothing from your tournament is sent.">Check for a newer version</a></div>
   <div class="event" id="event-label"></div>
   <div class="spacer"></div>
   <span class="saved" id="saved-label"></span>
@@ -2590,7 +2592,7 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
   var FORMAT = 'PairMaster event', FORMAT_VERSION = 1;
   var SKIP = { lastSavedName: true, lastBackupRounds: true };
 
-  PM.APP_VERSION = '1.10.0'; // filled in by build.py
+  PM.APP_VERSION = '1.10.1'; // filled in by build.py
   PM.APP_BUILT = '2026-12-25';     // the day this copy was built (YYYY-MM-DD), filled in by build.py
 
   // An offline reminder for an old copy (PairMaster never checks the internet itself). builtIso: the build day;
