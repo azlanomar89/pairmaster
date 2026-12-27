@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-S3gVytM5jbfpRmLPrz9sta3cpPtFcbBD8QCtxyGH/RQ='; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-w0G+x9EtdGBBB+b2PbqdF8/D3OorK/IHrZn9bP3gmC0='; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
 <title>PairMaster</title>
 <style>
 :root {
@@ -222,7 +222,7 @@ tr.prize-head th { text-align: left; padding-top: 10px; font-size: 1.05em; }
 </head>
 <body>
 <header class="topbar no-print">
-  <div class="brand">PairMaster <span class="version">1.10.1</span> <a class="update-link" id="btn-updates" href="https://github.com/azlanomar89/pairmaster/releases/latest" target="_blank" rel="noopener" title="Opens the PairMaster download page in your browser, where the newest version is listed. Nothing from your tournament is sent.">Check for a newer version</a></div>
+  <div class="brand">PairMaster <span class="version">1.10.2</span> <a class="update-link" id="btn-updates" href="https://github.com/azlanomar89/pairmaster/releases/latest" target="_blank" rel="noopener" title="Opens the PairMaster download page in your browser, where the newest version is listed. Nothing from your tournament is sent.">Check for a newer version</a></div>
   <div class="event" id="event-label"></div>
   <div class="spacer"></div>
   <span class="saved" id="saved-label"></span>
@@ -2302,13 +2302,19 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
       // is then the real number of prizes, so the losing finalist is not counted as a prize winner)
       var nPrize = opts.prizePlaces > 0 ? opts.prizePlaces : places;
       if (sec.onePrizeEach === true) out.places.forEach(function (x) { if (x.place <= nPrize) taken[x.idx] = true; });
+      // Every class that has a player is listed. With one prize only, a class whose players all hold an overall prize
+      // has nobody left: it keeps its line (empty), so the director sees that the prize was not forgotten.
+      // (the class is shown in the spelling of its first player still in the running, as it always has been)
       rows.forEach(function (row) {
         var k = classKey(sec.players[row.idx]), ck = k.toUpperCase();
-        if (!k || taken[row.idx]) return;
+        if (!k) return;
         if (!seen[ck]) { seen[ck] = { klass: k, rows: [] }; groups.push(seen[ck]); }
+        if (taken[row.idx]) return;
+        if (!seen[ck].rows.length) seen[ck].klass = k;
         seen[ck].rows.push(row);
       });
       groups.forEach(function (g) {
+        if (!g.rows.length) { out.classes.push({ klass: g.klass, places: [], players: [], empty: true }); return; }
         var pl = topWithTies(g.rows, key, nClass), lastC = pl[pl.length - 1];
         g.rows.slice(nClass).forEach(function (r) {
           if (r.wins === lastC.wins && r[key] === lastC.value) { pl.push({ place: lastC.place, idx: r.idx, wins: r.wins, value: r[key], tied: true }); lastC.tied = true; }
@@ -2410,6 +2416,8 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
     var pv = sec && sec.prizeValues;
     if (!pv || pv.on !== true) return '';
     var list = kind === 'class' ? pv.klass : pv.overall;
+    // A value typed for a place that no longer has a prize (the number of places was lowered since) is not printed.
+    if (place > (kind === 'class' ? PM.classPlacesCount(sec.classPlaces) : PM.prizePlaces(sec))) return '';
     return PM.prizeText(Array.isArray(list) ? list[place - 1] : '', 24);
   };
   // The value for count players level on a place: between them they hold that place and the count - 1 after it,
@@ -2430,6 +2438,8 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
   PM.classPrizeLines = function (pz, sec) {
     var one = PM.classPlacesCount(sec.classPlaces) === 1, out = [];
     (pz.classes || []).forEach(function (c) {
+      // one prize only, and every player of the class holds an overall prize: the class keeps its line
+      if (c.empty) { out.push({ label: one ? 'Best ' + c.klass : c.klass, players: [], empty: true, prize: '' }); return; }
       if (one) { out.push({ label: 'Best ' + c.klass, players: c.players, wins: c.wins, value: c.value, place: 1, prize: PM.prizeValueShared(sec, 'class', 1, c.players.length) }); return; }
       groups(c.places).forEach(function (g) {
         out.push({ label: c.klass + ' ' + ordinal(g[0].place) + (g.length > 1 ? ' (tied)' : ''),
@@ -2457,6 +2467,7 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
     if (pz.highWord) out.push({ label: 'High word', lines: [pz.highWord.text + ' ' + pz.highWord.score] });
     var valuesOn = !!(sec.prizeValues && sec.prizeValues.on === true);
     PM.classPrizeLines(pz, sec).forEach(function (l) {
+      if (l.empty) { out.push({ label: l.label, lines: ['nobody else qualifies'] }); return; }
       many(l.label, l.players, winsText(l.wins) + ', ' + val(l.value));
       if (valuesOn && l.players.length) out[out.length - 1].prize = l.prize;
     });
@@ -2592,8 +2603,8 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
   var FORMAT = 'PairMaster event', FORMAT_VERSION = 1;
   var SKIP = { lastSavedName: true, lastBackupRounds: true };
 
-  PM.APP_VERSION = '1.10.1'; // filled in by build.py
-  PM.APP_BUILT = '2026-12-25';     // the day this copy was built (YYYY-MM-DD), filled in by build.py
+  PM.APP_VERSION = '1.10.2'; // filled in by build.py
+  PM.APP_BUILT = '2026-12-27';     // the day this copy was built (YYYY-MM-DD), filled in by build.py
 
   // An offline reminder for an old copy (PairMaster never checks the internet itself). builtIso: the build day;
   // now and snoozeUntil in ms. A note from 60 days after the build, unless "Not now" was chosen until later.
@@ -2688,10 +2699,36 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
   'use strict';
 
   // Section field: playoff = { a, b, bestOf: 3|5, games: [{ aScore, bScore, aFirst }] }; a is the Swiss leader.
-  PM.startPlayoff = function (t, sec, bestOf) {
+  // Who can play the final when players are exactly level on wins and spread (or total): null when 1st and 2nd are
+  // clear, otherwise { place, fixed, level, need }: the director picks need players out of level, and fixed is the
+  // finalist already certain (the leader, when the tie is for 2nd). Players exactly level are in no fixed order, so
+  // the order of the player list must not choose between them.
+  PM.playoffChoice = function (t, sec) {
+    var rows = PM.standings(t, sec), k = t.rankMethod === 'A' ? 'total' : 'spread';
+    if (rows.length < 3) return null;
+    var same = function (a, b) { return a.wins === b.wins && a[k] === b[k]; };
+    var withFirst = rows.filter(function (r) { return same(r, rows[0]); });
+    if (withFirst.length > 2) return { place: 1, fixed: [], level: withFirst.map(function (r) { return r.idx; }), need: 2 };
+    if (withFirst.length === 2) return null;
+    var withSecond = rows.filter(function (r) { return same(r, rows[1]); });
+    return withSecond.length > 1 ? { place: 2, fixed: [rows[0].idx], level: withSecond.map(function (r) { return r.idx; }), need: 1 } : null;
+  };
+  // finalists (optional): the two players, as chosen from PM.playoffChoice. Without it the first two of the standings play.
+  PM.startPlayoff = function (t, sec, bestOf, finalists) {
     var rows = PM.standings(t, sec);
     if (rows.length < 2) throw new Error('A playoff needs at least two players.');
-    sec.playoff = { a: rows[0].idx, b: rows[1].idx, bestOf: bestOf === 5 ? 5 : 3, games: [] };
+    var a = rows[0].idx, b = rows[1].idx;
+    if (finalists !== undefined) {
+      var c = PM.playoffChoice(t, sec), can = c ? c.fixed.concat(c.level) : [a, b];
+      var okPick = Array.isArray(finalists) && finalists.length === 2 && finalists[0] !== finalists[1] &&
+        finalists.every(function (p) { return can.indexOf(p) >= 0; }) &&
+        (!c || c.fixed.every(function (p) { return finalists.indexOf(p) >= 0; }));
+      if (!okPick) throw new Error('Choose the finalists from the players who are level.');
+      var pos = {}; rows.forEach(function (r, i) { pos[r.idx] = i; });
+      var two = finalists.slice().sort(function (x, y) { return pos[x] - pos[y]; });
+      a = two[0]; b = two[1];
+    }
+    sec.playoff = { a: a, b: b, bestOf: bestOf === 5 ? 5 : 3, games: [] };
     return sec.playoff;
   };
 
@@ -4305,9 +4342,18 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
     var ps = PM.playoffStatus(s);
     var h = '<div class="card"><h2>Playoff final <span class="hint">(optional)</span></h2>';
     if (!ps) {
-      return h + '<p class="hint">After the last round, 1st and 2nd can play a short match for the title. It doesn\'t change the standings above or the .TOU file; ' +
-        'the prize list shows the winner as 1st.</p><div class="row"><label>Best of</label><select id="po-best"><option value="3">3 games</option><option value="5">5 games</option></select>' +
-        '<button id="po-start" class="small">Start a playoff between 1st and 2nd</button></div></div>';
+      h += '<p class="hint">After the last round, 1st and 2nd can play a short match for the title. It doesn\'t change the standings above or the .TOU file; ' +
+        'the prize list shows the winner as 1st.</p>';
+      // Players exactly level for a place in the final: the director chooses, not the order of the player list.
+      var c = PM.playoffChoice(st.t, s);
+      if (c) {
+        var names = c.level.map(function (p) { return nm(s, p); }), listed = names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1];
+        h += '<p class="pill warn">' + listed + ' are exactly level on wins and ' + (st.t.rankMethod === 'A' ? 'total score' : 'spread') + ' for ' + ordinal(c.place) +
+          ' place. PairMaster does not choose between them: ' + (c.need === 1 ? 'tick who plays the final against ' + nm(s, c.fixed[0]) + '.' : 'tick the two who play the final.') + '</p><div class="row">' +
+          c.level.map(function (p) { return '<label><input type="' + (c.need === 1 ? 'radio' : 'checkbox') + '" name="po-pick" data-po-pick="' + p + '"> ' + nm(s, p) + '</label>'; }).join('') + '</div>';
+      }
+      return h + '<div class="row"><label>Best of</label><select id="po-best"><option value="3">3 games</option><option value="5">5 games</option></select>' +
+        '<button id="po-start" class="small">' + (c ? (c.need === 1 ? 'Start the playoff with the player ticked' : 'Start the playoff with the two players ticked') : 'Start a playoff between 1st and 2nd') + '</button></div></div>';
     }
     h += '<p><b>' + nm(s, ps.a) + '</b> (1st after the rounds) v <b>' + nm(s, ps.b) + '</b> (2nd) · best of ' + ps.bestOf + ', first to ' + ps.target + ' wins (a tie counts ½).</p>';
     h += '<table><thead><tr><th class="num">Game</th><th>' + nm(s, ps.a) + '</th><th class="num">Score</th><th class="num">Score</th><th>' + nm(s, ps.b) + '</th><th></th></tr></thead><tbody>';
@@ -4325,7 +4371,13 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
   function bindPlayoff(s) {
     if ($('po-start')) $('po-start').onclick = function () {
       if (PM.roundsComplete(s) < PM.roundsDrawn(s) && !confirm('The last round is not finished. Start the playoff with the current standings anyway?')) return;
-      try { PM.startPlayoff(st.t, s, +$('po-best').value); } catch (e) { alert(e.message); return; }
+      var c = PM.playoffChoice(st.t, s), finalists;
+      if (c) {
+        var picked = Array.prototype.slice.call($('main').querySelectorAll('[data-po-pick]')).filter(function (b) { return b.checked; }).map(function (b) { return +b.dataset.poPick; });
+        if (picked.length !== c.need) { alert(c.need === 1 ? 'Tick the player who plays the final first.' : 'Tick two players for the final first.'); return; }
+        finalists = c.fixed.concat(picked);
+      }
+      try { PM.startPlayoff(st.t, s, +$('po-best').value, finalists); } catch (e) { alert(e.message); return; }
       changed();
     };
     if ($('po-remove')) $('po-remove').onclick = function () { if (confirm('Remove the playoff and its scores? (Undo can bring it back.)')) { PM.removePlayoff(s); changed(); } };
@@ -4667,7 +4719,10 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
       players.forEach(function (p, i) { add('<tr><td>' + (i ? '' : label) + '</td><td><b>' + nm(s, p) + '</b></td><td>' + detail + '</td></tr>'); });
     }
     at = 'klass';
-    PM.classPrizeLines(pz, s).forEach(function (l) { many(esc(l.label) + worth(l.prize), l.players, PM.winsText(l.wins) + ', ' + val(l.value)); });
+    PM.classPrizeLines(pz, s).forEach(function (l) {
+      if (l.empty) { add('<tr><td>' + esc(l.label) + '</td><td colspan="2" class="hint">nobody else qualifies</td></tr>'); return; }
+      many(esc(l.label) + worth(l.prize), l.players, PM.winsText(l.wins) + ', ' + val(l.value));
+    });
     if (pz.classesPending) add('<tr><td>Class prizes</td><td colspan="2" class="hint">decided after the playoff</td></tr>');
     at = 'extra';
     if (ex.tuff) many('Tuff luck', pz.tuffLuck.players, 'three closest losses total ' + pz.tuffLuck.total);
