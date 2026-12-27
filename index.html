@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-w0G+x9EtdGBBB+b2PbqdF8/D3OorK/IHrZn9bP3gmC0='; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-Edd0qK2zBFGfTNE8xZry+04EBydfMLWlbp66klZF0Ts='; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
 <title>PairMaster</title>
 <style>
 :root {
@@ -222,7 +222,7 @@ tr.prize-head th { text-align: left; padding-top: 10px; font-size: 1.05em; }
 </head>
 <body>
 <header class="topbar no-print">
-  <div class="brand">PairMaster <span class="version">1.10.2</span> <a class="update-link" id="btn-updates" href="https://github.com/azlanomar89/pairmaster/releases/latest" target="_blank" rel="noopener" title="Opens the PairMaster download page in your browser, where the newest version is listed. Nothing from your tournament is sent.">Check for a newer version</a></div>
+  <div class="brand">PairMaster <span class="version">1.10.3</span> <a class="update-link" id="btn-updates" href="https://github.com/azlanomar89/pairmaster/releases/latest" target="_blank" rel="noopener" title="Opens the PairMaster download page in your browser, where the newest version is listed. Nothing from your tournament is sent.">Check for a newer version</a></div>
   <div class="event" id="event-label"></div>
   <div class="spacer"></div>
   <span class="saved" id="saved-label"></span>
@@ -719,7 +719,7 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
       var po = s.playoff, nP = s.players.length;
       var idxOK = function (v) { return Number.isInteger(v) && v >= 0 && v < nP; };
       if (po !== undefined && (!po || typeof po !== 'object' || !idxOK(po.a) || !idxOK(po.b) || po.a === po.b ||
-          (po.bestOf !== 3 && po.bestOf !== 5) || !Array.isArray(po.games) || po.games.length > po.bestOf ||
+          (po.bestOf !== 3 && po.bestOf !== 5) || !Array.isArray(po.games) || po.games.length > po.bestOf + 5 ||   // the match, then up to five deciding games (PM.PLAYOFF_DECIDERS)
           !po.games.every(function (g) {
             return g === null || (g && typeof g === 'object' && Number.isInteger(g.aScore) && Number.isInteger(g.bScore) && typeof g.aFirst === 'boolean');
           }))) return false;
@@ -2234,7 +2234,7 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
       if (shared) prev.tied = true;
     });
     // A finished playoff final decides 1st and 2nd (the Swiss standings themselves are not changed).
-    var ps = PM.playoffStatus ? PM.playoffStatus(sec) : null;
+    var ps = PM.playoffStatus ? PM.playoffStatus(sec, t) : null;
     if (ps && PM.playoffStale(t, sec)) { out.playoffStale = true; ps = null; }
     if (ps && ps.done && out.places.length >= 2) {
       var top = {}; out.places.forEach(function (x) { top[x.idx] = x; });
@@ -2495,7 +2495,7 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
     // goes back to the rest of the field.
     var places = PM.prizePlaces(sec), wide = places === 1 && sec.playoff ? 2 : places;
     var pz = PM.prizeList(t, sec, wide, round, { from: ex.from, to: ex.to, prizePlaces: places }), moved = [];
-    var ps0 = PM.playoffStatus ? PM.playoffStatus(sec) : null;
+    var ps0 = PM.playoffStatus ? PM.playoffStatus(sec, t) : null;
     if (wide > places && !(ps0 && !pz.playoffStale && !ps0.done)) {   // while the playoff is on, both stay finalists
       moved = pz.places.filter(function (x) { return x.place !== 1; });
       pz.places = pz.places.filter(function (x) { return x.place === 1; });
@@ -2504,7 +2504,7 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
     var rest = moved.map(function (x) { return { place: x.place, idx: x.idx, wins: x.wins, value: x.value }; })
       .concat(PM.standings(t, sec, round).filter(function (r) { return !inPlaces[r.idx]; })
         .map(function (r) { return { place: r.rank, idx: r.idx, wins: r.wins, value: r[pz.key] }; }));
-    var ps = PM.playoffStatus ? PM.playoffStatus(sec) : null, stale = !!pz.playoffStale;
+    var ps = PM.playoffStatus ? PM.playoffStatus(sec, t) : null, stale = !!pz.playoffStale;
     var pending = !!(ps && !stale && !ps.done);
     if (pending) pz.places.forEach(function (x) { if (x.idx === ps.a || x.idx === ps.b) x.pending = true; });
     if (sec.prizeValues && sec.prizeValues.on === true) pz.places.forEach(function (x) {
@@ -2560,7 +2560,7 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
     var name = nameFor(t, sec, opts), f = PM.finalResults(t, sec, name);
     if (!f) return [];
     var out = [], finalists = {};
-    if (f.playoffPending) { var ps = PM.playoffStatus(sec); finalists[ps.a] = finalists[ps.b] = true; }
+    if (f.playoffPending) { var ps = PM.playoffStatus(sec, t); finalists[ps.a] = finalists[ps.b] = true; }
     f.specials.forEach(function (sp) { out.push(specialLabel(sp) + ': ' + sp.lines.join('; ')); });
     groups(f.places).reverse().forEach(function (g) {
       var list = g.filter(function (x) { return !finalists[x.idx]; });
@@ -2603,7 +2603,7 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
   var FORMAT = 'PairMaster event', FORMAT_VERSION = 1;
   var SKIP = { lastSavedName: true, lastBackupRounds: true };
 
-  PM.APP_VERSION = '1.10.2'; // filled in by build.py
+  PM.APP_VERSION = '1.10.3'; // filled in by build.py
   PM.APP_BUILT = '2026-12-27';     // the day this copy was built (YYYY-MM-DD), filled in by build.py
 
   // An offline reminder for an old copy (PairMaster never checks the internet itself). builtIso: the build day;
@@ -2737,7 +2737,7 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
   // Enter (or clear, with 0/0) game i's scores; a starts game 1 and starts alternate after that.
   PM.setPlayoffGame = function (sec, i, aScore, bScore) {
     var po = sec.playoff;
-    if (!po || i < 0 || i >= po.bestOf) throw new Error('No such playoff game.');
+    if (!po || i < 0 || i >= po.bestOf + PM.PLAYOFF_DECIDERS) throw new Error('No such playoff game.');   // the games of the match, then any deciding games
     var clamp = function (v) { return Math.max(0, Math.min(999, Math.round(Number(v) || 0))); };
     po.games[i] = { aScore: clamp(aScore), bScore: clamp(bScore), aFirst: po.games[i] ? po.games[i].aFirst : i % 2 === 0 };
   };
@@ -2765,7 +2765,24 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
     return fin.length === 2 ? fin.concat(rows.filter(function (r) { return r.idx !== po.a && r.idx !== po.b; })) : rows;
   };
 
-  PM.playoffStatus = function (sec) {
+  // A playoff level on games and on spread goes to the finalist who led after the rounds. When nobody led (the two
+  // are exactly level on wins and spread or total), up to this many deciding games are played, one at a time: the
+  // first that is not tied gives the winner. They are kept after the games of the match, in the event file only.
+  PM.PLAYOFF_DECIDERS = 5;
+  // The finalist who is ahead of the other in the standings (a player number), or null when they are exactly level.
+  PM.playoffLead = function (t, sec) {
+    var po = sec.playoff;
+    if (!po) return null;
+    var k = t.rankMethod === 'A' ? 'total' : 'spread', by = {};
+    PM.standings(t, sec).forEach(function (r) { by[r.idx] = r; });
+    var a = by[po.a], b = by[po.b];
+    if (!a || !b) return null;
+    if (a.wins !== b.wins) return a.wins > b.wins ? po.a : po.b;
+    return a[k] === b[k] ? null : (a[k] > b[k] ? po.a : po.b);
+  };
+  // t: the tournament, needed to know who led after the rounds. Every screen and printout passes it. Without it
+  // the first finalist is taken as the leader, as before 1.10.3.
+  PM.playoffStatus = function (sec, t) {
     var po = sec.playoff;
     if (!po) return null;
     var st = { a: po.a, b: po.b, bestOf: po.bestOf, target: Math.floor(po.bestOf / 2) + 1, winsA: 0, winsB: 0,
@@ -2784,24 +2801,44 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
     }
     if (!st.done && st.played === po.bestOf) {
       st.done = true;
+      var lead = t ? PM.playoffLead(t, sec) : po.a;
       if (st.spreadA !== 0) { st.winner = st.spreadA > 0 ? po.a : po.b; st.reason = 'spread'; }
-      else { st.winner = po.a; st.reason = 'seed'; }
+      else if (lead !== null) { st.winner = lead; st.reason = 'seed'; }
+      else {
+        // Nobody led after the rounds: no winner until a deciding game is won. A tied one is followed by another.
+        st.done = false;
+        for (var j = 0; j < PM.PLAYOFF_DECIDERS && !st.done; j++) {
+          var d = po.games[po.bestOf + j], dPlayed = !!d && d.aScore >= PM.MIN_SCORE && d.bScore >= PM.MIN_SCORE;
+          st.games.push({ n: po.bestOf + j + 1, aScore: d ? d.aScore : 0, bScore: d ? d.bScore : 0, aFirst: d ? d.aFirst : (po.bestOf + j) % 2 === 0,
+            played: dPlayed, counted: dPlayed, decider: true });
+          if (!dPlayed) break;
+          if (d.aScore !== d.bScore) { st.done = true; st.winner = d.aScore > d.bScore ? po.a : po.b; st.reason = 'decider'; st.decider = { aScore: d.aScore, bScore: d.bScore }; }
+        }
+        if (!st.done) st.level = true;
+      }
     }
     if (st.done) st.loser = st.winner === po.a ? po.b : po.a;
     return st;
   };
+  // " (level on games and spread; won the deciding game 395–380)" for a playoff settled by a deciding game, else ''.
+  PM.playoffDeciderText = function (ps) {
+    if (!ps || ps.reason !== 'decider') return '';
+    var hi = Math.max(ps.decider.aScore, ps.decider.bScore), lo = Math.min(ps.decider.aScore, ps.decider.bScore);
+    return ' (level on games and spread; won the deciding game ' + hi + '–' + lo + ')';
+  };
   // One line for the projector view: the result (and who wins the title), the score so far, or nothing.
   // name(p) gives a player's display name. A stale playoff (finalists no longer 1st and 2nd) is not shown.
   PM.playoffSummary = function (t, sec, name) {
-    var ps = PM.playoffStatus(sec);
+    var ps = PM.playoffStatus(sec, t);
     if (!ps || PM.playoffStale(t, sec)) return '';
     var w = PM.fmtWins, hi = Math.max(ps.winsA, ps.winsB), lo = Math.min(ps.winsA, ps.winsB);
     var head = 'Playoff final (best of ' + ps.bestOf + '): ';
     if (ps.done) {
       return head + name(ps.winner) + ' beat ' + name(ps.loser) + ' ' + w(hi) + '–' + w(lo) +
-        (ps.reason === 'spread' ? ' (level on games; won on playoff spread)' : ps.reason === 'seed' ? ' (level on games and spread; Swiss leader wins)' : '') +
+        (ps.reason === 'spread' ? ' (level on games; won on playoff spread)' : ps.reason === 'seed' ? ' (level on games and spread; Swiss leader wins)' : PM.playoffDeciderText(ps)) +
         ' · ' + name(ps.winner) + ' wins the title';
     }
+    if (ps.level) return head + name(ps.a) + ' v ' + name(ps.b) + ', level ' + w(hi) + '–' + w(lo) + ' on games and on spread · a deciding game is to be played';
     if (!ps.played) return head + name(ps.a) + ' v ' + name(ps.b) + ', not started';
     return head + name(ps.a) + ' v ' + name(ps.b) + ', ' + (ps.winsA === ps.winsB ? 'level ' + w(hi) + '–' + w(lo)
       : name(ps.winsA > ps.winsB ? ps.a : ps.b) + ' leads ' + w(hi) + '–' + w(lo));
@@ -2884,10 +2921,10 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
       return { rank: x.pending ? 'F' : x.place + (x.tied ? '=' : ''), name: name(x.idx), note: note(x.idx), wins: x.wins, value: x.value };
     }), { title: base.title, stamp: base.stamp, key: key, footnote: PM.finalHeadline(t, sec, opts) }));
     if (done >= 1) {
-      var ps = PM.playoffStatus ? PM.playoffStatus(sec) : null, foot = '';
+      var ps = PM.playoffStatus ? PM.playoffStatus(sec, t) : null, foot = '';
       if (ps && ps.done && !PM.playoffStale(t, sec)) foot = 'Playoff final: ' + name(ps.winner) + ' beat ' + name(ps.loser) + ' ' +
         wins(Math.max(ps.winsA, ps.winsB)) + '–' + wins(Math.min(ps.winsA, ps.winsB)) +
-        (ps.reason === 'spread' ? ' (level on games; won on playoff spread)' : ps.reason === 'seed' ? ' (level on games and spread; Swiss leader wins)' : '');
+        (ps.reason === 'spread' ? ' (level on games; won on playoff spread)' : ps.reason === 'seed' ? ' (level on games and spread; Swiss leader wins)' : PM.playoffDeciderText(ps));
       pages = pages.concat(paginate('standings', div + 'Standings after round ' + done, PM.standings(t, sec, done).map(function (r) {
         return { rank: r.rank, name: name(r.idx), note: note(r.idx), wins: r.wins, value: r[key] };
       }), { title: base.title, stamp: base.stamp, key: key, footnote: foot }));
@@ -4327,19 +4364,24 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
 
   // ---------- playoff final (optional) ----------
   function playoffLine(s) {
-    var ps = PM.playoffStatus(s);
+    var ps = PM.playoffStatus(s, st.t);
     if (ps && PM.playoffStale(st.t, s)) return '<p class="pill warn">Playoff final: ' + nm(s, ps.a) + ' and ' + nm(s, ps.b) +
       ' are no longer 1st and 2nd in the standings, so the playoff is not counted. Remove it and start it again.</p>';
     if (!ps || !ps.played) return '';
     var score = fmtWins(Math.max(ps.winsA, ps.winsB)) + '–' + fmtWins(Math.min(ps.winsA, ps.winsB));
     if (ps.done) return '<p><b>Playoff final (best of ' + ps.bestOf + '):</b> ' + nm(s, ps.winner) + ' beat ' + nm(s, ps.loser) + ' ' + score +
-      (ps.reason === 'spread' ? ', level on games, won on playoff spread' : ps.reason === 'seed' ? ', level on games and spread, won as the Swiss leader' : '') + '</p>';
+      (ps.reason === 'spread' ? ', level on games, won on playoff spread' : ps.reason === 'seed' ? ', level on games and spread, won as the Swiss leader' :
+        ps.reason === 'decider' ? ', level on games and spread, won the deciding game ' + Math.max(ps.decider.aScore, ps.decider.bScore) + '–' + Math.min(ps.decider.aScore, ps.decider.bScore) : '') + '</p>';
+    // Level on games and on spread, and nobody led after the rounds: PairMaster names no winner.
+    if (ps.level) return '<p class="pill warn">Playoff final (best of ' + ps.bestOf + '): ' + nm(s, ps.a) + ' and ' + nm(s, ps.b) + ' are level ' + fmtWins(ps.winsA) + '–' + fmtWins(ps.winsB) +
+      ' on games and on playoff spread, and they were exactly level after the rounds. PairMaster does not choose between them: ' +
+      (ps.games[ps.games.length - 1].played ? 'five deciding games were tied, so the decision is yours.' : 'play a deciding game and enter it in the Decider row.') + '</p>';
     var lead = ps.winsA === ps.winsB ? 'level ' + fmtWins(ps.winsA) + '–' + fmtWins(ps.winsB) : nm(s, ps.winsA > ps.winsB ? ps.a : ps.b) + ' leads ' + score;
     return '<p><b>Playoff final (best of ' + ps.bestOf + '):</b> ' + nm(s, ps.a) + ' v ' + nm(s, ps.b) + ', ' + lead + '</p>';
   }
   function playoffStatusHtml(s) { return playoffLine(s) || '<p class="hint">No playoff games entered yet. <span class="starter">*</span> = starts.</p>'; }
   function playoffCard(s) {
-    var ps = PM.playoffStatus(s);
+    var ps = PM.playoffStatus(s, st.t);
     var h = '<div class="card"><h2>Playoff final <span class="hint">(optional)</span></h2>';
     if (!ps) {
       h += '<p class="hint">After the last round, 1st and 2nd can play a short match for the title. It doesn\'t change the standings above or the .TOU file; ' +
@@ -4355,11 +4397,13 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
       return h + '<div class="row"><label>Best of</label><select id="po-best"><option value="3">3 games</option><option value="5">5 games</option></select>' +
         '<button id="po-start" class="small">' + (c ? (c.need === 1 ? 'Start the playoff with the player ticked' : 'Start the playoff with the two players ticked') : 'Start a playoff between 1st and 2nd') + '</button></div></div>';
     }
-    h += '<p><b>' + nm(s, ps.a) + '</b> (1st after the rounds) v <b>' + nm(s, ps.b) + '</b> (2nd) · best of ' + ps.bestOf + ', first to ' + ps.target + ' wins (a tie counts ½).</p>';
+    var lead = PM.playoffLead(st.t, s), first = lead === ps.b ? ps.b : ps.a, second = first === ps.a ? ps.b : ps.a;
+    h += (lead === null ? '<p><b>' + nm(s, ps.a) + '</b> v <b>' + nm(s, ps.b) + '</b> (exactly level after the rounds) · best of '
+      : '<p><b>' + nm(s, first) + '</b> (1st after the rounds) v <b>' + nm(s, second) + '</b> (2nd) · best of ') + ps.bestOf + ', first to ' + ps.target + ' wins (a tie counts ½).</p>';
     h += '<table><thead><tr><th class="num">Game</th><th>' + nm(s, ps.a) + '</th><th class="num">Score</th><th class="num">Score</th><th>' + nm(s, ps.b) + '</th><th></th></tr></thead><tbody>';
     ps.games.forEach(function (g, i) {
       var off = ps.done && !g.counted && !g.played;
-      h += '<tr' + (off ? ' class="missing"' : '') + '><td class="num">' + g.n + '</td><td><span class="starter">' + (g.aFirst ? '*' : '') + '</span></td>' +
+      h += '<tr' + (off ? ' class="missing"' : '') + '><td class="num">' + (g.decider ? 'Decider' : g.n) + '</td><td><span class="starter">' + (g.aFirst ? '*' : '') + '</span></td>' +
         '<td class="num"><input class="score" inputmode="numeric" enterkeyhint="next" aria-label="' + esc(PM.scoreLabel(PM.displayName(s.players[ps.a].name), 0)) + ', playoff game ' + g.n + '" data-po-a="' + i + '" value="' + (g.aScore || '') + '"' + (off ? ' disabled' : '') + '></td>' +
         '<td class="num"><input class="score" inputmode="numeric" enterkeyhint="next" aria-label="' + esc(PM.scoreLabel(PM.displayName(s.players[ps.b].name), 0)) + ', playoff game ' + g.n + '" data-po-b="' + i + '" value="' + (g.bScore || '') + '"' + (off ? ' disabled' : '') + '></td>' +
         '<td><span class="starter">' + (g.aFirst ? '' : '*') + '</span></td><td><button class="small" data-po-first="' + i + '" title="Change who starts">⇄</button></td></tr>';
@@ -4384,7 +4428,14 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
     // Scores are saved as they are typed, and the panel is updated in place (not redrawn), so the cursor stays put.
     var boxes = Array.prototype.slice.call($('main').querySelectorAll('[data-po-a], [data-po-b]'));
     function refreshPlayoff() {
-      var ps = PM.playoffStatus(s);
+      var ps = PM.playoffStatus(s, st.t);
+      // A Decider row has come or gone: draw the card again, and put the cursor in the row that is waiting.
+      if (ps.games.length * 2 !== boxes.length) {
+        render();
+        var wait = ps.level ? $('main').querySelector('[data-po-a="' + (ps.games.length - 1) + '"]') : null;
+        if (wait && !wait.disabled) wait.focus();
+        return;
+      }
       $('po-status').innerHTML = playoffStatusHtml(s);
       ps.games.forEach(function (g, i) {
         var off = ps.done && !g.counted && !g.played;
