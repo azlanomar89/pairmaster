@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-8N8m1bHR1ksAvBzpJY5CovI37tR/f3kiybPe1IUTnxc='; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'; connect-src https://script.google.com/macros/s/AKfycbwPm4kQbj5EkJKvhTbLvUpWfsS1-5eEIyKNvJnHQeg3Qb3sGavpPQwTzfFVtXqvuHTs/exec https://script.googleusercontent.com">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-qH6n8zHegOTPRzFRrJBAQ4Nr9o8w2YuigSBmhDNrX8Y='; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'; connect-src https://script.google.com/macros/s/AKfycbwPm4kQbj5EkJKvhTbLvUpWfsS1-5eEIyKNvJnHQeg3Qb3sGavpPQwTzfFVtXqvuHTs/exec https://script.googleusercontent.com">
 <title>PairMaster</title>
 <style>
 :root {
@@ -232,7 +232,7 @@ tr.prize-head th { text-align: left; padding-top: 10px; font-size: 1.05em; }
 </head>
 <body>
 <header class="topbar no-print">
-  <div class="brand">PairMaster <span class="version">1.11.0</span> <a class="update-link" id="btn-updates" href="https://github.com/azlanomar89/pairmaster/releases/latest" target="_blank" rel="noopener" title="Opens the PairMaster download page in your browser, where the newest version is listed. Nothing from your tournament is sent.">Check for a newer version</a></div>
+  <div class="brand">PairMaster <span class="version">1.11.1</span> <a class="update-link" id="btn-updates" href="https://github.com/azlanomar89/pairmaster/releases/latest" target="_blank" rel="noopener" title="Opens the PairMaster download page in your browser, where the newest version is listed. Nothing from your tournament is sent.">Check for a newer version</a></div>
   <div class="event" id="event-label"></div>
   <div class="spacer"></div>
   <span class="saved" id="saved-label"></span>
@@ -363,7 +363,17 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
     };
   };
 
+  // A division holds up to 999 players (1.11.1): the .TOU has three columns for an opponent's number, so the file
+  // written for a 1000th player was not read back as the same event. Adding to a full division adds nobody.
+  PM.MAX_PLAYERS = 999;
+  PM.playerRoom = function (sec) { return Math.max(0, PM.MAX_PLAYERS - sec.players.length); };
+  PM.playerRoomNote = function (left, division) {
+    if (!(left > 0)) return '';
+    return 'Division ' + division + ' is full: ' + left + (left === 1 ? ' name was' : ' names were') + ' not added. A division holds up to ' +
+      PM.MAX_PLAYERS + ' players, the most a .TOU file can number. Put the rest in another division.';
+  };
   PM.addPlayer = function (sec, name) {
+    if (PM.playerRoom(sec) < 1) return null;
     var drawn = PM.roundsDrawn ? PM.roundsDrawn(sec) : 0;
     var p = { name: name, missing: false, games: [] };
     sec.players.push(p);
@@ -2664,7 +2674,7 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
   var FORMAT = 'PairMaster event', FORMAT_VERSION = 1;
   var SKIP = { lastSavedName: true, lastBackupRounds: true };
 
-  PM.APP_VERSION = '1.11.0'; // filled in by build.py
+  PM.APP_VERSION = '1.11.1'; // filled in by build.py
   PM.APP_BUILT = '2026-12-29';     // the day this copy was built (YYYY-MM-DD), filled in by build.py
 
   // An offline reminder for an old copy (PairMaster never checks the internet itself). builtIso: the build day;
@@ -3905,6 +3915,14 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
       st.t.sections.splice(st.sec, 1); st.sec = 0; draft.finalSeenFor = null; changed();   // numbers shift: "seen" starts afresh
     };
     var starNote = 'An asterisk at the start of a name was left out: in a .TOU file such a line is read as a division.', starDropped = false;
+    var leftOut = 0;   // names that did not fit: a division holds PM.MAX_PLAYERS
+    function addNotes() {
+      var notes = [];
+      if (leftOut) notes.push(PM.playerRoomNote(leftOut, s.name));
+      if (starDropped) notes.push(starNote);
+      leftOut = 0; starDropped = false;
+      if (notes.length) flash(notes.join(' '));
+    }
     function addName(n, school, klass, rating) {
       if (/^\s*\*/.test(PM.plainText(n))) starDropped = true;
       n = PM.playerName(n);
@@ -3912,6 +3930,7 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
       klass = String(klass || '').replace(/\s+/g, ' ').trim().slice(0, 20);
       if (!n) return;
       var pl = PM.addPlayer(s, n);
+      if (!pl) { leftOut++; return; }
       if (school) pl.school = school;
       if (klass) pl.klass = klass;
       if (Number.isInteger(rating) && rating > 0) pl.rating = rating;
@@ -3934,7 +3953,7 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
         return;
       }
       addName($('p-new').value, schools ? $('p-new-school').value : '', classes ? $('p-new-class').value : '', typed.rating); changed(); $('p-new').focus();
-      if (starDropped) { starDropped = false; flash(starNote); }
+      addNotes();
     };
     if (ratings) $('p-new-rating').onkeydown = function (e) { if (e.key === 'Enter') $('p-add').onclick(); };
     if (classes) $('p-new-class').onkeydown = function (e) { if (e.key === 'Enter') $('p-add').onclick(); };
@@ -3947,7 +3966,7 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
         addName(x.name, x.school, x.klass, x.rating);
       });
       changed();
-      if (starDropped) { starDropped = false; flash(starNote); }
+      addNotes();
     };
     main.querySelectorAll('[data-rating]').forEach(function (inp) {
       inp.onchange = function () {

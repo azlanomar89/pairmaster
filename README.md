@@ -55,6 +55,10 @@ up to 500 players and 60-player, 59-round events.
 
 ## Versions
 
+- **1.11.1**: a division holds up to 999 players. A `.TOU` file has three columns for an opponent's number, so from the
+  1000th player the saved file was not read back as the same event. PairMaster now stops at 999, says how many names
+  were not added, and asks you to put the rest in another division. Nothing else changes: the draw and the `.TOU` of
+  every event up to 999 players are as before.
 - **1.11.0**: PairMaster reports each event to its maker once. When round 1 of a new event is drawn a box in the page shows what
   it is about to send and waits for Send and draw round 1 (Go back closes it without drawing): the event's title and date, the number of players, the number of rounds and
   the PairMaster version, and the town or venue if the director chooses to type it (optional). Nothing else is sent (no player names, schools, classes, ratings, scores or results), and
