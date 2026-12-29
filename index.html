@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-Edd0qK2zBFGfTNE8xZry+04EBydfMLWlbp66klZF0Ts='; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-8N8m1bHR1ksAvBzpJY5CovI37tR/f3kiybPe1IUTnxc='; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'; connect-src https://script.google.com/macros/s/AKfycbwPm4kQbj5EkJKvhTbLvUpWfsS1-5eEIyKNvJnHQeg3Qb3sGavpPQwTzfFVtXqvuHTs/exec https://script.googleusercontent.com">
 <title>PairMaster</title>
 <style>
 :root {
@@ -218,11 +218,21 @@ td.pname { white-space: nowrap; }
 tr.prize-head th { text-align: left; padding-top: 10px; font-size: 1.05em; }
 .tick-box { display: inline-block; width: 14px; height: 14px; border: 1px solid currentColor; vertical-align: middle; }
 
+/* the report box at the draw of round 1 (1.11.0): part of the page, not a browser dialog */
+.modal-back { position: fixed; inset: 0; z-index: 60; background: rgba(0, 0, 0, .45); display: flex; align-items: flex-start; justify-content: center; overflow: auto; padding: 24px 12px; }
+.modal { background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 12px; padding: 18px 20px; width: 100%; max-width: 520px; box-shadow: 0 10px 40px rgba(0, 0, 0, .3); }
+.modal h2 { margin: 0 0 8px; font-size: 18px; }
+.modal p { margin: 8px 0; }
+.modal ul { margin: 4px 0 12px; padding-left: 22px; }
+.modal label { display: block; font-weight: 600; margin: 12px 0 4px; }
+.modal input { width: 100%; box-sizing: border-box; }
+.modal .row { margin-top: 14px; }
+
 </style>
 </head>
 <body>
 <header class="topbar no-print">
-  <div class="brand">PairMaster <span class="version">1.10.3</span> <a class="update-link" id="btn-updates" href="https://github.com/azlanomar89/pairmaster/releases/latest" target="_blank" rel="noopener" title="Opens the PairMaster download page in your browser, where the newest version is listed. Nothing from your tournament is sent.">Check for a newer version</a></div>
+  <div class="brand">PairMaster <span class="version">1.11.0</span> <a class="update-link" id="btn-updates" href="https://github.com/azlanomar89/pairmaster/releases/latest" target="_blank" rel="noopener" title="Opens the PairMaster download page in your browser, where the newest version is listed. Nothing from your tournament is sent.">Check for a newer version</a></div>
   <div class="event" id="event-label"></div>
   <div class="spacer"></div>
   <span class="saved" id="saved-label"></span>
@@ -302,7 +312,7 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
     t.title = PM.plainText(t.title); t.date = PM.plainText(t.date);
     t.sections.forEach(function (s) {
       if (s.totalRounds > PM.MAX_ROUNDS) s.totalRounds = PM.MAX_ROUNDS;   // a file from before the limit
-      s.name = PM.plainText(s.name);
+      s.name = PM.touDivision ? PM.touDivision(PM.plainText(s.name)) : PM.plainText(s.name);
       if (s.highWord) { s.highWord.text = PM.plainText(s.highWord.text); s.highWord.score = PM.highWordScore(s.highWord.score); }
       if (s.classPlaces !== undefined) s.classPlaces = PM.classPlacesCount(s.classPlaces);
       if (s.prizeValues !== undefined) s.prizeValues = PM.prizeValuesClean(s.prizeValues);
@@ -311,7 +321,11 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
         var cb = PM.classBandsClean(s.classBands, s.classRest);
         s.classBands = cb.bands; s.classRest = cb.rest;
       }
-      s.players.forEach(function (pl) { pl.name = PM.plainText(pl.name); });
+      s.players.forEach(function (pl, p) {
+        pl.name = PM.plainText(pl.name);
+        // a name from an older event file that starts with *: made what the .TOU can hold (other names are not touched)
+        if (PM.touName && pl.name.charAt(0) === '*') pl.name = PM.touName(pl.name, p, true);
+      });
     });
     return t;
   };
@@ -323,6 +337,30 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
       function (c) { return PLAIN[c]; });
     if (s.normalize) s = s.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
     return s.replace(/[\u200b-\u200d\ufeff]/g, '').replace(/[^\x20-\x7e\t\r\n]/g, '?');
+  };
+
+  // 1.11.0: a .TOU line that begins with * is a division, so a name cannot start with one ("*Ali", typed to mark
+  // somebody, made that player an empty division in the file). A typed name loses asterisks at its start.
+  // The title box: one line (a pasted tab or line break becomes a space); spaces inside are kept as typed.
+  PM.titleText = function (v) { return PM.plainText(v).replace(/[\t\r\n]+/g, ' ').trim(); };
+  PM.playerName = function (v) {
+    return PM.plainText(v).replace(/\s+/g, ' ').trim().replace(/^[\s*]+/, '').slice(0, 20);
+  };
+  PM.divisionName = function (v) {
+    return PM.plainText(v).trim().toUpperCase().replace(/^[\s*]+/, '').slice(0, 20);
+  };
+
+  // What was on screen when the autosave was written: which division, round and tab. Anything out of range falls
+  // back to the first division, round 1 and the Players tab, so an odd value never costs the tournament itself
+  // (before 1.11.0 a negative division number made the whole autosave "could not be shown").
+  PM.viewState = function (d, t) {
+    d = d || {};
+    var whole = function (v) { return typeof v === 'number' && Math.floor(v) === v; };
+    return {
+      sec: whole(d.sec) && d.sec >= 0 && d.sec < t.sections.length ? d.sec : 0,
+      round: whole(d.round) && d.round >= 1 ? d.round : 1,
+      tab: ['players', 'round', 'standings', 'print'].indexOf(d.tab) >= 0 ? d.tab : 'players'
+    };
   };
 
   PM.addPlayer = function (sec, name) {
@@ -693,6 +731,9 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
     if (!whole(t.forfeitMargin) || !whole(t.byeSpread) || !whole(t.spreadCap)) return false;
     if (t.fileBase !== undefined && !(typeof t.fileBase === 'string' && /^[A-Z0-9_-]{1,8}$/.test(t.fileBase))) return false;
     if (t.setupAsked !== undefined && t.setupAsked !== true) return false;
+    // t.report (1.11.0, where the event report stands) is deliberately not checked here: an entry this version
+    // does not understand (damaged, or written by a later version) must never stop the tournament itself from
+    // opening. PM.reportAdopt drops such an entry when the event comes in, and PM.reportWaiting never sends one.
     return t.sections.every(function (s) {
       if (!s || typeof s.name !== 'string' || !Array.isArray(s.players)) return false;
       // Division settings end up in the page: only plain counts, known words and text are allowed.
@@ -900,9 +941,10 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
     o = o || {};
     var out = { name: '', rating: null, school: '', klass: '' };
     line = PM.plainText(line);
-    if (!o.ratings && !o.schools && !o.classes) { out.name = String(line).replace(/\s+/g, ' ').trim(); return out; }
+    var noStar = function (x) { return x.replace(/^[\s*]+/, ''); };   // see PM.playerName
+    if (!o.ratings && !o.schools && !o.classes) { out.name = noStar(String(line).replace(/\s+/g, ' ').trim()); return out; }
     var parts = String(line).split(/[\t,]/).map(function (x) { return x.replace(/\s+/g, ' ').trim(); });
-    out.name = parts.shift() || '';
+    out.name = noStar(parts.shift() || '');
     var texts = [];
     parts.forEach(function (x) {
       if (o.ratings && out.rating === null && /^\d{3,4}$/.test(x) && +x > 0) out.rating = +x;
@@ -1013,16 +1055,34 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
     return out;
   }
 
+  // What may stand at the start of a .TOU line. A line that begins with * is a division and "*** END OF FILE ***"
+  // ends the file, so a player's name never starts with * (1.11.0); a player with no name and no games is given
+  // one, because a line of spaces is not read as a player. Names typed in the app are already clean (PM.playerName);
+  // this is for a name that came in another way (an older event file).
+  // One line of a .TOU holds one thing: a line break inside a text (an event file edited by hand; the app's boxes
+  // cannot hold one) becomes a space. A file read from a .TOU never has one, so nothing read is written differently.
+  function oneLine(s) { return PM.plainText(s).replace(/[\r\n]+/g, ' '); }
+  PM.touName = function (name, index, hasGames) {
+    var s = oneLine(name), starred = s.charAt(0) === '*';   // " *Ali" (a space first) is a valid line: left alone
+    if (starred) s = s.replace(/^[\s*]+/, '');
+    return s.trim() === '' && (starred || !hasGames) ? 'Player ' + (index + 1) : s;
+  };
+  // A division's name is written after a *, so only the name that would make the end-of-file line needs changing.
+  PM.touDivision = function (name) {
+    var s = oneLine(name);
+    return ('*' + s).trim() === END ? s.replace(/^[\s*]+/, '') : s;
+  };
+
   PM.writeTou = function (t) {
-    var plain = PM.plainText, lines = ['*' + t.rankMethod + plain(t.date) + ' ' + plain(t.title)];
+    var plain = oneLine, lines = ['*' + t.rankMethod + plain(t.date).replace(/\s+/g, '') + ' ' + plain(t.title)];   // the date ends at the first space
     t.sections.forEach(function (sec) {
-      lines.push('*' + plain(sec.name));
+      lines.push('*' + PM.touDivision(sec.name));
       var hw = sec.highWord || { text: '', score: 0 };
       // As AuPair 6.16 writes it: 36 characters of text, then the score in 3 columns.
       lines.push(padRight(plain(hw.text || ''), 36) + padLeft(hw.text ? hw.score || 0 : 0, 3));
       var drawn = PM.roundsDrawn(sec);
       sec.players.forEach(function (pl, p) {
-        var line = padRight(plain(pl.name), 20);
+        var line = padRight(PM.touName(pl.name, p, pl.games.length > 0), 20);
         // a hole in the middle is written as a designated loss so later rounds don't shift;
         // nothing is written after a player's last round (as a short line in the file was read)
         var lastR = pl.games.length;
@@ -2151,7 +2211,8 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
 (function (PM) {
   'use strict';
   // Bookkeeping that is not part of the tournament: never undone, and a change to it alone is not a step.
-  var KEEP = { lastSavedName: true, lastBackupRounds: true, fileBase: true };
+  // report (1.11.0): where the event report stands. Undoing the draw must not bring the question back or send twice.
+  var KEEP = { lastSavedName: true, lastBackupRounds: true, fileBase: true, report: true };
   function snapshot(t) {
     return JSON.stringify(t, function (k, v) { return KEEP[k] ? undefined : v; });
   }
@@ -2603,8 +2664,8 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
   var FORMAT = 'PairMaster event', FORMAT_VERSION = 1;
   var SKIP = { lastSavedName: true, lastBackupRounds: true };
 
-  PM.APP_VERSION = '1.10.3'; // filled in by build.py
-  PM.APP_BUILT = '2026-12-27';     // the day this copy was built (YYYY-MM-DD), filled in by build.py
+  PM.APP_VERSION = '1.11.0'; // filled in by build.py
+  PM.APP_BUILT = '2026-12-29';     // the day this copy was built (YYYY-MM-DD), filled in by build.py
 
   // An offline reminder for an old copy (PairMaster never checks the internet itself). builtIso: the build day;
   // now and snoozeUntil in ms. A note from 60 days after the build, unless "Not now" was chosen until later.
@@ -2631,6 +2692,114 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
     if (d.formatVersion > FORMAT_VERSION) throw new Error('This event file was saved by a newer version of PairMaster. Please update PairMaster.');
     if (!PM.validTournament(d.t)) throw new Error('This PairMaster event file is damaged and cannot be opened.');
     return d.t;
+  };
+
+  // ---------- the event report (1.11.0) ----------
+  // PairMaster tells its maker once that an event is being run: when round 1 of a new event is drawn it sends the
+  // title, the date, the number of players, the number of rounds and its own version, plus the place only if the
+  // director types one (optional). Nothing else, and never again for that event. t.report (event file and autosave only, never the .TOU) remembers where that stands:
+  //   { state: 'pending', key, data }  agreed by the director, not yet received (no internet): sent later
+  //   { state: 'sent' }                received
+  //   { state: 'skipped' }             not to be reported (the maker's own computer, or opened with rounds drawn)
+  PM.REPORT_URL = 'https://script.google.com/macros/s/AKfycbwPm4kQbj5EkJKvhTbLvUpWfsS1-5eEIyKNvJnHQeg3Qb3sGavpPQwTzfFVtXqvuHTs/exec';   // filled in by build.py from the REPORT_URL file; empty: nothing is ever sent
+  PM.MAKER_BUILD = '';       // 'yes' in the copy build.py makes for the maker's own computer
+  var REPORT_ADDRESS = /^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/;
+  var REPORT_FIELDS = ['date', 'place', 'players', 'rounds', 'title', 'version'];
+  var REPORT_MAX = 100000;   // the largest count the receiving script accepts (report/Code.gs, whole)
+  PM.reportUrl = function (url) {
+    if (url === undefined) url = PM.REPORT_URL;
+    return typeof url === 'string' && REPORT_ADDRESS.test(url) ? url : '';
+  };
+  // place: what the director typed for where the event is held ('' when left empty: then no place is sent).
+  PM.reportData = function (t, place) {
+    var text = function (v, n) { return PM.plainText(v).replace(/[^\x20-\x7e]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n); };
+    return {
+      title: text(t.title, 80), date: text(t.date, 12),
+      players: Math.min(REPORT_MAX, t.sections.reduce(function (n, s) { return n + s.players.length; }, 0)),
+      rounds: t.sections.reduce(function (n, s) { return Math.max(n, PM.roundsCount(s.totalRounds)); }, 0),
+      version: text(PM.APP_VERSION, 20), place: text(place, 60)
+    };
+  };
+  PM.validReport = function (r) {
+    if (r === undefined) return true;
+    if (!r || typeof r !== 'object' || Array.isArray(r)) return false;
+    if (r.state === 'sent' || r.state === 'skipped') return true;
+    var d = r.data;
+    return r.state === 'pending' && typeof r.key === 'string' && r.key.length <= 40 && !!d && typeof d === 'object' &&
+      Object.keys(d).sort().join() === REPORT_FIELDS.join() &&
+      typeof d.title === 'string' && d.title.length <= 80 && typeof d.date === 'string' && d.date.length <= 12 &&
+      typeof d.version === 'string' && d.version.length <= 20 && typeof d.place === 'string' && d.place.length <= 60 &&
+      Number.isInteger(d.players) && d.players >= 0 && d.players <= REPORT_MAX &&
+      Number.isInteger(d.rounds) && d.rounds >= 0 && d.rounds <= REPORT_MAX;
+  };
+  // o: { round (the round about to be drawn), practice, maker, url (default: the built-in address) }
+  PM.reportDue = function (t, o) {
+    o = o || {};
+    return o.round === 1 && !o.practice && !o.maker && !t.report && !!PM.reportUrl(o.url) &&
+      t.sections.every(function (s) { return PM.roundsDrawn(s) === 0; });
+  };
+  PM.reportStart = function (t, key, place) {
+    t.report = { state: 'pending', key: String(key), data: PM.reportData(t, place) };
+    return t.report.data;
+  };
+  PM.reportSkip = function (t) { t.report = { state: 'skipped' }; };
+  PM.reportWaiting = function (t) {
+    return t.report && t.report.state === 'pending' && PM.validReport(t.report) ? { key: t.report.key, data: t.report.data } : null;
+  };
+  PM.reportDone = function (t, key) {
+    if (!t.report || t.report.state !== 'pending' || t.report.key !== key) return false;
+    t.report = { state: 'sent' };
+    return true;
+  };
+  // An event that comes in with rounds already drawn (a file, or an autosave from an earlier version) is not new.
+  PM.reportAdopt = function (t) {
+    // an entry that is not understood is dropped, and the event is then never reported from here
+    if (t.report !== undefined && !PM.validReport(t.report)) PM.reportSkip(t);
+    if (!t.report && t.sections.some(function (s) { return PM.roundsDrawn(s) > 0; })) PM.reportSkip(t);
+    return t;
+  };
+  PM.reportReply = function (text) { return typeof text === 'string' && /^\s*ok\s*$/i.test(text); };
+  // 'bad': the receiving script will never take this message (wrong shape), so trying again is pointless.
+  PM.reportGiveUp = function (text) { return typeof text === 'string' && /^\s*bad\s*$/i.test(text); };
+  // The question at the draw of round 1, as the parts of a box in the page (ui.js builds it). It is not a browser
+  // dialog: where a browser does not show a page's dialogs, a dialog answers "cancel" at once and round 1 could
+  // never be drawn.
+  PM.reportBox = function (d) {
+    var many = function (n, word) { return n + ' ' + word + (n === 1 ? '' : 's'); };
+    var send = 'Send and draw round 1';
+    return {
+      heading: 'One message to PairMaster\'s maker',
+      intro: 'PairMaster reports each event to its maker once, so that its maker knows where it is used.',
+      sentWhen: 'Sent when you click ' + send + ':',
+      items: ['Title: ' + (d.title || '(none)'), 'Date: ' + (d.date || '(none)'),
+        many(d.players, 'player') + ', ' + (d.rounds ? many(d.rounds, 'round') : 'rounds not set'), 'PairMaster ' + d.version],
+      placeLabel: 'Where is the event held? (optional)',
+      placeHint: 'Type the town or venue to tell the maker. Leave the box empty to send no place.',
+      notSent: 'Not sent: player names, schools, classes, ratings, scores or anything else. After this one message PairMaster does not connect again for this event.',
+      offline: 'If there is no internet here, round 1 is drawn anyway and the message goes the next time PairMaster is open with a connection.',
+      send: send, back: 'Go back'
+    };
+  };
+  // The same as plain text.
+  PM.reportAsk = function (d) {
+    var b = PM.reportBox(d);
+    return b.intro + '\n\n' + b.sentWhen + '\n' + b.items.map(function (x) { return '\u2022 ' + x; }).join('\n') + '\n\n' +
+      b.placeLabel + ' ' + b.placeHint + '\n\n' + b.notSent + '\n\n' + b.offline + '\n\n' + b.send + ', or ' + b.back + '.';
+  };
+
+  // An opened event file may carry a report that was agreed on another computer and never went out. It is shown
+  // again here, so nothing is ever sent from this computer without the director having seen it.
+  PM.reportAskAgain = function (d) {
+    var many = function (n, word) { return n + ' ' + word + (n === 1 ? '' : 's'); };
+    return 'This event file holds a report to PairMaster\'s maker that was agreed when round 1 was drawn but not sent yet (no internet at the time).\n\n' +
+      'It would send:\n' +
+      '• Title: ' + (d.title || '(none)') + '\n' +
+      '• Date: ' + (d.date || '(none)') + '\n' +
+      '• ' + many(d.players, 'player') + ', ' + (d.rounds ? many(d.rounds, 'round') : 'rounds not set') + '\n' +
+      '• PairMaster ' + d.version + '\n' +
+      '• Place: ' + (d.place || '(none)') + '\n\n' +
+      'Not sent: player names, schools, classes, ratings, scores or anything else.\n\n' +
+      'OK = send it from this computer.   Cancel = do not send (you will not be asked again for this event).';
   };
 
   PM.eventFileName = function (title) {
@@ -3049,7 +3218,7 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
     var d = readPrevious(); if (!d) return;
     var cur = PM.worthKeeping(st.t) ? JSON.stringify({ t: st.t, sec: st.sec, round: st.round, tab: st.tab }) : null;
     undoLog.markReplace(st.t);
-    st.t = PM.adoptOldByes(PM.plainEvent(d.t)); st.sec = d.sec || 0; st.round = d.round || 1; st.tab = d.tab || 'players'; closeHistory();
+    st.t = PM.reportAdopt(PM.adoptOldByes(PM.plainEvent(d.t))); var pv = PM.viewState(d, st.t); st.sec = pv.sec; st.round = pv.round; st.tab = pv.tab; closeHistory();
     try { if (cur) localStorage.setItem(PREV_KEY, cur); else localStorage.removeItem(PREV_KEY); } catch (e) { /* the restored one is on screen and autosaved */ }
     changed();
   }
@@ -3111,7 +3280,8 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
       if (!raw) return false;
       var d = JSON.parse(raw);
       if (!d || !PM.validTournament(d.t)) throw new Error('damaged');
-      st.t = PM.adoptOldByes(PM.plainEvent(d.t)); st.sec = d.sec || 0; st.round = d.round || 1; st.tab = d.tab || 'players';
+      st.t = PM.reportAdopt(PM.adoptOldByes(PM.plainEvent(d.t)));
+      var view = PM.viewState(d, st.t); st.sec = view.sec; st.round = view.round; st.tab = view.tab;   // an odd remembered view never costs the tournament
       undoLog.reset(st.t);
       return true;
     } catch (e) {
@@ -3121,11 +3291,88 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
       return false;
     }
   }
+  // ---------- the event report (1.11.0): see PM.reportDue in event.js ----------
+  // The only thing PairMaster ever sends. One short message per event, agreed by the director at the draw of
+  // round 1; while it waits (no internet) it is tried again at most once a minute, and when the connection returns.
+  var MAKER_KEY = 'pairmaster.maker';
+  function makerCopy() {
+    if (PM.MAKER_BUILD === 'yes') return true;
+    try { return localStorage.getItem(MAKER_KEY) === '1'; } catch (e) { return false; }
+  }
+  // The maker's own browser: opening the page once with #maker-on stops events drawn here being reported
+  // (#maker-off reports them again). A note at the top on every start shows the switch is still on.
+  function makerSwitch() {
+    if (location.hash !== '#maker-on' && location.hash !== '#maker-off') return false;
+    try {
+      if (location.hash === '#maker-on') localStorage.setItem(MAKER_KEY, '1'); else localStorage.removeItem(MAKER_KEY);
+      history.replaceState(null, '', location.pathname + location.search);
+    } catch (e) { /* storage off: the note does not appear, so the maker sees it did not take */ }
+    return true;
+  }
+  var reportBusy = false, reportTried = 0;
+  // The question at the draw of round 1: a box in the page (see PM.reportBox). done(place) is called with what was
+  // typed for the place ('' for none) when the director sends, or with null when they go back.
+  var boxOpen = false;
+  function reportBox(data, done) {
+    var b = PM.reportBox(data), before = document.activeElement, wrap = document.createElement('div');
+    wrap.className = 'modal-back no-print'; wrap.id = 'rp-box';
+    wrap.innerHTML = '<div class="modal" role="dialog" aria-modal="true" aria-labelledby="rp-h">' +
+      '<h2 id="rp-h">' + esc(b.heading) + '</h2><p>' + esc(b.intro) + '</p>' +
+      '<p><b>' + esc(b.sentWhen) + '</b></p><ul>' + b.items.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>' +
+      '<label for="rp-place">' + esc(b.placeLabel) + '</label>' +
+      '<input id="rp-place" type="text" maxlength="60" autocomplete="off" aria-describedby="rp-place-hint">' +
+      '<p class="hint" id="rp-place-hint">' + esc(b.placeHint) + '</p>' +
+      '<p class="hint">' + esc(b.notSent) + '</p><p class="hint">' + esc(b.offline) + '</p>' +
+      '<div class="row"><button id="rp-send" class="primary">' + esc(b.send) + '</button> <button id="rp-back">' + esc(b.back) + '</button></div></div>';
+    document.body.appendChild(wrap); boxOpen = true;
+    var place = $('rp-place'), send = $('rp-send'), back = $('rp-back'), order = [place, send, back];
+    function close(answer) {
+      if (!boxOpen) return;
+      boxOpen = false; document.removeEventListener('keydown', keys, true);
+      if (wrap.parentNode) wrap.parentNode.removeChild(wrap);
+      if (answer === null && before && before.focus && document.body.contains(before)) { try { before.focus(); } catch (e) { /* nothing to return to */ } }
+      done(answer);
+    }
+    function keys(e) {   // Escape goes back; Tab stays inside the box; Enter in the place line sends
+      if (e.key === 'Escape') { e.preventDefault(); close(null); return; }
+      if (e.key === 'Enter' && document.activeElement === place) { e.preventDefault(); close(place.value); return; }
+      if (e.key !== 'Tab') return;
+      var at = order.indexOf(document.activeElement), next = order[(at + (e.shiftKey ? order.length - 1 : 1) + order.length) % order.length] || place;
+      e.preventDefault(); next.focus();
+    }
+    document.addEventListener('keydown', keys, true);
+    send.onclick = function () { close(place.value); };
+    back.onclick = function () { close(null); };
+    place.focus();
+  }
+  function sendReport() {
+    var w = practice ? null : PM.reportWaiting(st.t), url = PM.reportUrl();
+    if (!w || !url || reportBusy || otherTab || typeof fetch !== 'function' || navigator.onLine === false) return;
+    if (Date.now() - reportTried < 60000) return;
+    reportBusy = true; reportTried = Date.now();
+    // Nothing about the report may ever stop PairMaster: a send the browser refuses outright (it throws) is just a
+    // send that did not happen.
+    try {
+    fetch(url, { method: 'POST', body: JSON.stringify(w.data), headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-store', redirect: 'follow' })
+      .then(function (res) { return res.ok ? res.text() : ''; })
+      .then(function (text) {
+        reportBusy = false;
+        // 'bad': the receiving script will never take it, so stop trying (only a tampered file could cause this).
+        if (PM.reportGiveUp(text) && PM.reportWaiting(st.t) && PM.reportWaiting(st.t).key === w.key) { PM.reportSkip(st.t); try { if (!otherTab) writeAutosave(); } catch (e) { /* kept on screen */ } return; }
+        if (!PM.reportReply(text) || !PM.reportDone(st.t, w.key)) return;
+        try { if (!otherTab) writeAutosave(); } catch (e) { /* marked on screen; the next autosave keeps it */ }
+        flash('Event reported to PairMaster\'s maker ✓ (nothing more is sent for this event)');
+      }, function () { reportBusy = false; }).catch(function () { reportBusy = false; });
+    } catch (e) { reportBusy = false; }
+  }
+
   // Save now, redraw a moment later: by then a Tab or click has moved the cursor to its next box, which is found
   // again in the redrawn screen, so typing carries on where the director expects (nothing typed is lost).
   var renderPending = false;
   function changed() {
     save();
+    sendReport();
     if (renderPending) return;
     renderPending = true;
     setTimeout(function () {
@@ -3270,13 +3517,17 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
   }
   function openEventText(fname, text) {
     try {
-      var t = PM.adoptOldByes(PM.plainEvent(PM.parseEvent(text)));   // 1.8: curly apostrophes made plain; 1.8.1: older byes keep +1
+      var t = PM.reportAdopt(PM.adoptOldByes(PM.plainEvent(PM.parseEvent(text))));   // 1.8: curly apostrophes made plain; 1.8.1: older byes keep +1
       if (!confirm('Open ' + fname + '? The tournament on screen will be replaced.')) return;
       t.lastBackupRounds = t.sections.reduce(function (n, s) { return n + PM.roundsComplete(s); }, 0);
       t.setupAsked = true;
       var stem = fname.toUpperCase().replace(/\.PAIRMASTER$/, '').replace(/[^A-Z0-9_-]/g, '');
       t.lastSavedName = stem.slice(0, 8);
       if (!t.fileBase) t.fileBase = (PM.baseFromName(stem, PM.latestRoundDrawn(t)) || PM.saveBase(t)).slice(0, 8);
+      // A report waiting inside the file was agreed on another computer: show it again before it can go from here.
+      var waiting = PM.reportWaiting(t);
+      if (waiting && (makerCopy() || !PM.reportUrl() || !confirm(PM.reportAskAgain(waiting.data)))) PM.reportSkip(t);
+      else if (waiting) reportTried = 0;   // agreed just now: send at once, even if another event reported a moment ago
       undoLog.markReplace(st.t);
       var fnote = PM.oldForfeitNote(t); if (fnote) t.forfeitNoted = true;
       st.t = t; st.sec = 0; st.round = defaultRound(t.sections[0]); st.tab = 'round'; closeHistory(); changed();
@@ -3285,7 +3536,7 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
   }
   function openTouText(fname, text) {
     try {
-      var t = PM.adoptOldByes(PM.plainEvent(PM.parseTou(text)));
+      var t = PM.reportAdopt(PM.adoptOldByes(PM.plainEvent(PM.parseTou(text))));
       if (!t.sections.length) throw new Error('No divisions found in this file.');
       var warn = PM.lastParseWarnings || [], notes = PM.touOpenNotes(t);
       if (!confirm('Open ' + fname + '? The tournament on screen will be replaced.' +
@@ -3479,8 +3730,10 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
     $('add-sec').onclick = function () {
       var n = prompt('Name of the new division (e.g. B, ADVANCED, INTERMEDIATE):');
       if (!n) return;
-      if (PM.divisionNameTaken(st.t, n)) { alert('There is already a division called ' + PM.plainText(n).trim().toUpperCase() + '. Choose another name.'); return; }
-      var ns = PM.addSection(st.t, PM.plainText(n).trim().toUpperCase().slice(0, 20)), first = st.t.sections[0];
+      n = PM.divisionName(n);   // capitals, 20 letters, no * at the start (a .TOU line of asterisks can end the file)
+      if (!n) return;
+      if (PM.divisionNameTaken(st.t, n)) { alert('There is already a division called ' + n + '. Choose another name.'); return; }
+      var ns = PM.addSection(st.t, n), first = st.t.sections[0];
       if (first !== ns) { if (first.totalRounds) ns.totalRounds = first.totalRounds; if (first.prizes) ns.prizes = first.prizes; }
       st.sec = st.t.sections.length - 1; st.tab = 'players'; changed();
     };
@@ -3620,7 +3873,7 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
     main.innerHTML = h;
 
     $('t-date').onchange = function () { st.t.date = isoToDmy(this.value) || st.t.date; changed(); };
-    $('t-title').onchange = function () { st.t.title = PM.plainText(this.value).trim(); changed(); };
+    $('t-title').onchange = function () { st.t.title = PM.titleText(this.value); changed(); };
     $('t-rank').onchange = function () { st.t.rankMethod = this.value; changed(); };
     function whole(v, lo, hi) { var n = parseInt(v, 10); return isNaN(n) ? undefined : Math.max(lo, Math.min(hi, n)); }
     $('t-forfeit').onchange = function () {
@@ -3635,7 +3888,7 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
     $('t-bye').onchange = function () { var n = parseInt(this.value, 10); if (Number.isInteger(n)) { st.t.byeSpread = n; changed(); } };
     $('t-cap').onchange = function () { var n = whole(this.value, 1, 999); if (n === undefined) delete st.t.spreadCap; else st.t.spreadCap = n; changed(); };
     $('s-name').onchange = function () {
-      var v = PM.plainText(this.value).trim().toUpperCase().slice(0, 20);
+      var v = PM.divisionName(this.value);
       if (v && PM.divisionNameTaken(st.t, v, st.sec)) { alert('There is already a division called ' + v + '. Choose another name.'); this.value = s.name; return; }
       s.name = v || s.name; changed();
     };
@@ -3651,12 +3904,14 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
       if (!confirm('Delete division ' + s.name + ' and its players?')) return;
       st.t.sections.splice(st.sec, 1); st.sec = 0; draft.finalSeenFor = null; changed();   // numbers shift: "seen" starts afresh
     };
+    var starNote = 'An asterisk at the start of a name was left out: in a .TOU file such a line is read as a division.', starDropped = false;
     function addName(n, school, klass, rating) {
-      n = PM.plainText(n).replace(/\s+/g, ' ').trim();
+      if (/^\s*\*/.test(PM.plainText(n))) starDropped = true;
+      n = PM.playerName(n);
       school = String(school || '').replace(/\s+/g, ' ').trim().slice(0, 30);
       klass = String(klass || '').replace(/\s+/g, ' ').trim().slice(0, 20);
       if (!n) return;
-      var pl = PM.addPlayer(s, n.slice(0, 20));
+      var pl = PM.addPlayer(s, n);
       if (school) pl.school = school;
       if (klass) pl.klass = klass;
       if (Number.isInteger(rating) && rating > 0) pl.rating = rating;
@@ -3679,6 +3934,7 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
         return;
       }
       addName($('p-new').value, schools ? $('p-new-school').value : '', classes ? $('p-new-class').value : '', typed.rating); changed(); $('p-new').focus();
+      if (starDropped) { starDropped = false; flash(starNote); }
     };
     if (ratings) $('p-new-rating').onkeydown = function (e) { if (e.key === 'Enter') $('p-add').onclick(); };
     if (classes) $('p-new-class').onkeydown = function (e) { if (e.key === 'Enter') $('p-add').onclick(); };
@@ -3687,9 +3943,11 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
     $('p-bulk-add').onclick = function () {
       $('p-bulk').value.split(/\n/).forEach(function (line) {
         var x = PM.parsePlayerLine(line, { ratings: ratings, schools: schools, classes: classes });
+        if (/^\s*\*/.test(PM.plainText(line))) starDropped = true;
         addName(x.name, x.school, x.klass, x.rating);
       });
       changed();
+      if (starDropped) { starDropped = false; flash(starNote); }
     };
     main.querySelectorAll('[data-rating]').forEach(function (inp) {
       inp.onchange = function () {
@@ -3718,7 +3976,7 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
       };
     });
     main.querySelectorAll('[data-name]').forEach(function (inp) {
-      inp.onchange = function () { var v = PM.plainText(this.value).replace(/\s+/g, ' ').trim(); if (v) s.players[+this.dataset.name].name = v.slice(0, 20); changed(); };
+      inp.onchange = function () { var v = PM.playerName(this.value), star = /^\s*\*/.test(PM.plainText(this.value)); if (v) s.players[+this.dataset.name].name = v; changed(); if (star) flash(starNote); };
     });
     main.querySelectorAll('[data-miss]').forEach(function (cb) {
       cb.onchange = function () { s.players[+this.dataset.miss].missing = this.checked; changed(); };
@@ -4069,8 +4327,20 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
         var all = PM.gibsonPlan(st.t, s, round, cfg, sr, draft.freshStart);
         gopts = { totalRounds: cfg.totalRounds, prizes: cfg.prizes, mode: cfg.mode, missingMayReturn: cfg.missingMayReturn, players: gibsonSelected(s, all) };
       }
-      PM.draw(st.t, s, draft.method, { firstRound: draft.firstRound, freshStart: draft.freshStart, round: round, gibson: gopts });
-      st.round = round; changed();
+      // 1.11.0: round 1 of a new event is reported once (title, date, players, rounds, version, optional place); the director sees
+      // exactly what goes and can go back. The maker's own computer skips it.
+      var report = s.players.length > 1 && PM.reportDue(st.t, { round: round, practice: practice });
+      var method = draft.method, drawOpts = { firstRound: draft.firstRound, freshStart: draft.freshStart, round: round, gibson: gopts };
+      var go = function (place) {
+        if (st.t.sections.indexOf(s) < 0) return;   // the division is no longer on screen: nothing to draw
+        PM.draw(st.t, s, method, drawOpts);
+        if (report) { if (makerCopy()) PM.reportSkip(st.t); else { PM.reportStart(st.t, Date.now().toString(36) + Math.random().toString(36).slice(2, 10), place); reportTried = 0; } }   // a new report is tried at once
+        st.round = round; changed();
+        if (report && PM.reportWaiting(st.t) && navigator.onLine === false) flash('Round 1 drawn. No internet: the event report goes when PairMaster is next open with a connection.');
+      };
+      // One box in the page: the list of what is sent, and a line for the place (optional). Go back = no draw.
+      if (report && !makerCopy()) { if (!boxOpen) reportBox(PM.reportData(st.t), function (place) { if (place !== null) go(place); }); }
+      else go('');
     };
   }
 
@@ -5157,8 +5427,15 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
 
   function init() {
     if (/^#scoreboard/.test(location.hash)) { scoreboard(location.hash === '#scoreboard-practice' ? STORE_KEY + '.practice' : STORE_KEY); return; }
+    makerSwitch();
+    window.addEventListener('hashchange', function () { if (makerSwitch()) flash(makerCopy() ? 'Maker\'s own copy: events drawn here are not reported' : 'Events drawn here are reported again'); });
     if (!load()) { freshTournament(); save(); }
-    try { render(); } catch (e) {
+    var shown = false;
+    try { render(); shown = true; } catch (e) {
+      // once more from the plainest view (first division, round 1, Players) before giving the tournament up
+      try { st.sec = 0; st.round = 1; st.tab = 'players'; closeHistory(); render(); shown = true; } catch (e1) { /* really cannot be shown */ }
+    }
+    if (!shown) {
       try { localStorage.setItem(STORE_KEY + '.damaged', localStorage.getItem(STORE_KEY)); } catch (e2) { /* ignore */ }
       alert('The autosaved tournament could not be shown, so a new one has been started. The damaged copy was kept. Open your latest .TOU file to carry on.');
       freshTournament(); undoLog.reset(st.t); save();
@@ -5176,6 +5453,7 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
           'even after the page is closed. Save it to a file as well if you will need it later.' : ''))) return;
       if (practice) { startPractice(true); return; }
       if (!keepPrevious()) { alert('The tournament on screen could not be kept in this browser. Click Save first, then New again.'); return; }
+      undoLog.markReplace(st.t);
       freshTournament(); changed();
     };
     $('btn-save').onclick = function () {
@@ -5188,6 +5466,7 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
     };
     $('btn-undo').onclick = undo;
     document.addEventListener('keydown', function (e) {
+      if (boxOpen) return;   // the report box has the keyboard
       if (e.key === '/' && !/^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName || '') && $('r-find')) { e.preventDefault(); $('r-find').focus(); return; }
       // Ctrl+Z / Cmd+Z undoes a PairMaster change, except while typing in a box (where it undoes the typing).
       if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && (e.key === 'z' || e.key === 'Z') &&
@@ -5212,7 +5491,10 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
     };
     window.addEventListener('beforeprint', function () { if (!$('print-area').innerHTML) $('print-area').innerHTML = buildPrint(); });
     window.addEventListener('afterprint', function () { $('print-area').innerHTML = ''; });
+    window.addEventListener('online', function () { reportTried = 0; sendReport(); });
     render();
+    sendReport();
+    if (makerCopy()) flash('Maker\'s own copy: events drawn here are not reported');
   }
   if (typeof document !== 'undefined') document.addEventListener('DOMContentLoaded', init);
 })(PM);

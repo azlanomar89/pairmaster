@@ -88,7 +88,7 @@ th { color: var(--muted); font-weight: 600; }
   <li><b>Avoid pairing players from the same school or club</b> (off unless you tick it, for each division): a <b>School / club</b> column appears. Type each player's school next to their name. When pasting a list, put it after a comma or a tab (<code>Ann Lee, Hillview School</code>), or copy two columns from a spreadsheet. Capitals and extra spaces don't matter. See <a href="#draw">section 4</a>.</li>
   <li><b>↑ ↓</b> move a player; <b>Sort A–Z</b> sorts by name.</li>
   <li><b>+ Add division</b> creates another division (A, B, OPEN, SCHOOLS…); each division needs its own name. Before the first draw you can move a player to another division, remove players, or delete a division.</li>
-  <li>Names are up to 20 characters (the <code>.TOU</code> limit).</li>
+  <li>Names are up to 20 characters (the <code>.TOU</code> limit). A name cannot start with an asterisk (<code>*</code>): in a <code>.TOU</code> file a line that starts with one is a division, so PairMaster leaves it out and says so. An asterisk elsewhere in the name is fine.</li>
 </ul>
 <h3>Fixed tables</h3>
 <p>Add <code>@12</code> to a name to keep that player at table 12 (useful for a wheelchair user or a player who needs to sit near the door). Add <code>@R</code> for a fixed table near the front. These markers are not printed. Remove them before sending the file for ratings (see <a href="#tou">section 10</a>).</p>
@@ -220,12 +220,21 @@ th { color: var(--muted); font-weight: 600; }
 <p>The browser's copy was damaged. PairMaster keeps the damaged copy, starts fresh, and you carry on by opening your latest <code>.TOU</code> file.</p>
 <h3>Files go to Downloads instead of my folder</h3>
 <p>Your browser doesn't support choosing a folder. Use Chrome or Edge, or move the files from Downloads yourself.</p>
-<h3>Is my data sent anywhere?</h3>
-<p>No. PairMaster has no server and is blocked from making any internet connection. Your tournament stays on your computer. The only links out are <b>Help</b> (when you are online it opens this guide's web page) and <b>Check for a newer version</b> next to the version number (it opens the download page). Both open in a new tab only when you click them, and nothing from your tournament goes with them.</p>
+<h3 id="report">Is my data sent anywhere?</h3>
+<p>One short message for each event, and nothing else. When you draw round 1 of a new event, a box in PairMaster shows exactly what it is about to send to its maker and waits for you to click <b>Send and draw round 1</b>:</p>
+<ul>
+  <li>the title and the date of the event,</li>
+  <li>the number of players and the number of rounds,</li>
+  <li>the PairMaster version,</li>
+  <li>and, only if you type it in the box, the town or venue where the event is held. This is optional: leave the box empty and no place is sent.</li>
+</ul>
+<p>It is sent once, so that the maker knows where PairMaster is used. <b>Player names, schools, classes, ratings, scores and results are never sent</b>: they stay on your computer. <b>Go back</b> closes the box without drawing.</p>
+<p>With no internet at the venue, round 1 is drawn as usual and the message goes the next time PairMaster is open on that computer with a connection. Practice never reports, and neither does an event opened with rounds already drawn. Once the message has arrived PairMaster does not connect again for that event, and the event file remembers that it was reported. If you open an event file whose message was agreed on another computer but never went out, PairMaster shows the message again and asks before sending it from yours.</p>
+<p>PairMaster is blocked from reaching any address except the one that receives this message (a small script on Google's servers, and Google's own address that its answer comes back from). The maker receives the things listed above and not your internet address; Google, which carries the message, sees that address as any website you visit does. PairMaster has no other server. The only links out are <b>Help</b> (when you are online it opens this guide's web page) and <b>Check for a newer version</b> next to the version number (it opens the download page). Both open in a new tab only when you click them, and nothing from your tournament goes with them.</p>
 <h3>How do I get a newer version?</h3>
-<p>A downloaded PairMaster never updates itself: it doesn't connect to the internet. The version you have is shown next to the name at the top. About two months after a copy was made, a note in the bar under the top says how old it is, as a reminder to check; it works out the age from your computer's date, without going online. <b>Not now</b> hides it for 30 days. Click <b>Check for a newer version</b> to see the newest one on the download page. To update: click <b>Save</b> in your current version, download the new zip and replace your old <code>PairMaster.html</code>, then open it (and, if your tournament isn't on screen, <b>Open</b> your <code>.pairmaster</code> file). Newer versions open files saved by older ones. Best between tournaments, not in the middle of one. The web page version (azlanomar89.github.io/pairmaster) is always the newest.</p>
+<p>A downloaded PairMaster never updates itself: it doesn't look for a newer version on the internet. The version you have is shown next to the name at the top. About two months after a copy was made, a note in the bar under the top says how old it is, as a reminder to check; it works out the age from your computer's date, without going online. <b>Not now</b> hides it for 30 days. Click <b>Check for a newer version</b> to see the newest one on the download page. To update: click <b>Save</b> in your current version, download the new zip and replace your old <code>PairMaster.html</code>, then open it (and, if your tournament isn't on screen, <b>Open</b> your <code>.pairmaster</code> file). Newer versions open files saved by older ones. Best between tournaments, not in the middle of one. The web page version (azlanomar89.github.io/pairmaster) is always the newest.</p>
 
-<p class="lead" style="margin-top:48px">PairMaster 1.10.3 by Mohamad Azlan Omar · free software under the MIT licence. Not affiliated with the authors of AuPair or TSH.</p>
+<p class="lead" style="margin-top:48px">PairMaster 1.11.0 by Mohamad Azlan Omar · free software under the MIT licence. Not affiliated with the authors of AuPair or TSH.</p>
 </main>
 </body>
 </html>

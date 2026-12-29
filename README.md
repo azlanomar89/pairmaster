@@ -40,7 +40,12 @@ and included in the download as `guide.html`).
 - **Projector view:** large standings for the hall screen that update as scores are entered.
 - **AuPair `.TOU` files:** open and save, byte-for-byte compatible with AuPair 6.16.
 - **Safe by design:** autosaves in your browser, reminds you to save a `.TOU` backup after each
-  round, checks damaged files before opening them, and makes no internet connections (only the Help button opens the online guide, in a new tab).
+  round, and checks damaged files before opening them.
+- **One message per event, nothing else:** when round 1 of a new event is drawn, a box shows what it will send to its
+  maker and waits for you to click Send and draw round 1: the event's title and date, the number of players and rounds, and the PairMaster version;
+  the town or venue too, but only if you choose to type it.
+  Player names, schools, scores and results are never sent. The page is blocked from reaching any other address, and with
+  no internet the round is drawn anyway (the message goes later). The guide says more under "Is my data sent anywhere?".
 
 ## Testing
 
@@ -50,6 +55,25 @@ up to 500 players and 60-player, 59-round events.
 
 ## Versions
 
+- **1.11.0**: PairMaster reports each event to its maker once. When round 1 of a new event is drawn a box in the page shows what
+  it is about to send and waits for Send and draw round 1 (Go back closes it without drawing): the event's title and date, the number of players, the number of rounds and
+  the PairMaster version, and the town or venue if the director chooses to type it (optional). Nothing else is sent (no player names, schools, classes, ratings, scores or results), and
+  nothing more for that event. With no internet the round is drawn anyway and the message goes the next time
+  PairMaster is open with a connection. Practice never reports; an event opened with rounds already drawn never
+  reports; the event file remembers that an event was reported. An event file that carries a message agreed on
+  another computer but not yet sent shows it again and asks before sending. Until now the page was blocked from every internet
+  address; it is now blocked from every address except the one that receives this message. The draw is not touched
+  and the `.TOU` is written as before. An event file saved by 1.11.0 still opens in 1.10.3.
+  Also fixed, from a bug hunt on the `.TOU` file: a player name typed with an asterisk in front ("*Ali") was written as
+  a line that a `.TOU` reads as a division, so the player and the games against them were lost when the file was read
+  (by PairMaster or AuPair). A typed name now loses an asterisk at its start and PairMaster says so; such names in an
+  older event file are put right on opening; a division cannot be given the name of the end-of-file line; and a line
+  break inside a title or name (an event file edited by hand) no longer splits a line of the `.TOU`.
+  And from a hunt for faults that could stop PairMaster itself: the question at round 1 is a box in the page, not a
+  browser dialog, so it also works where a browser does not show a page's dialogs (there, round 1 could not have
+  been drawn); a send that the browser refuses outright can no longer leave the screen out of date; a tournament
+  still opens when its report entry is damaged or was written by a later version (the entry is dropped); and an
+  autosave whose remembered division or round was out of range opens at the first division instead of being set aside.
 - **1.10.3**: a playoff final that ends level on games and on playoff spread, between two finalists who were exactly level on wins and spread after the rounds, no longer has a winner picked by the order of the player list. PairMaster says the two are still level, the prize list and final results keep them as finalists, and a Decider row appears on the Playoff card: the winner of that deciding game wins the playoff (a tied one is followed by another, up to five). When one finalist did lead after the rounds, that player still wins a level playoff, and it is now the finalist who is ahead in the standings as they are, also after a score correction. The deciding game is kept in the event file only, so the .TOU is as before; an event file that holds one needs 1.10.3 or later to open.
 - **1.10.2**: three fixes on printed results. Playoff final: when players are exactly level on wins and spread for a place in the final (two level on 2nd, or three level on 1st), Start a playoff now names them and asks the director to tick who plays; before, the order of the player list chose and nothing was said. Prize values: a value typed for a place that no longer has a prize (Prize places or Places in each class was lowered afterwards) is no longer printed, alone or inside a shared prize such as "RM200 + RM100 shared". Class prizes with A player takes one prize only: a class whose players all hold an overall prize keeps its line on the prize list and in the final results, marked "nobody else qualifies", where it used to disappear. The draw and the .TOU are not touched.
 - **1.10.1**: on a computer screen the score table on Rounds & scores now fits its box. The Nongame menu was as wide as its longest choice, which pushed the table past the edge and broke even short names onto two lines; the two menus of each game now stay narrow and drop to a second line only when the window is narrow. Nothing changes on a phone, and nothing else changes.
