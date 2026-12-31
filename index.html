@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-qH6n8zHegOTPRzFRrJBAQ4Nr9o8w2YuigSBmhDNrX8Y='; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'; connect-src https://script.google.com/macros/s/AKfycbwPm4kQbj5EkJKvhTbLvUpWfsS1-5eEIyKNvJnHQeg3Qb3sGavpPQwTzfFVtXqvuHTs/exec https://script.googleusercontent.com">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-oTfZT4uSGZSqX79+FZZxQMF3qaVwW3bzq+8+XkyWY0k='; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'; connect-src https://script.google.com/macros/s/AKfycbwPm4kQbj5EkJKvhTbLvUpWfsS1-5eEIyKNvJnHQeg3Qb3sGavpPQwTzfFVtXqvuHTs/exec https://script.googleusercontent.com">
 <title>PairMaster</title>
 <style>
 :root {
@@ -228,11 +228,27 @@ tr.prize-head th { text-align: left; padding-top: 10px; font-size: 1.05em; }
 .modal input { width: 100%; box-sizing: border-box; }
 .modal .row { margin-top: 14px; }
 
+/* the import box (1.12.0): one pasted list for many divisions, with a plan before anything is added */
+.modal.wide { max-width: 760px; }
+.imp-paste { width: 100%; box-sizing: border-box; height: 110px; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px; white-space: pre; overflow: auto; resize: vertical; }
+.imp-label { font-weight: 600; margin: 12px 0 4px; }
+.imp-cols { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: center; }
+.modal .imp-cols label, .modal .imp-tick { display: flex; gap: 6px; align-items: center; font-weight: 400; margin: 0; }
+.modal .imp-tick { margin-top: 12px; }
+.modal .imp-cols input, .modal .imp-tick input { width: auto; }
+.imp-divs td, .imp-divs th { padding: 5px 10px; }
+.imp-notes { background: var(--warn-soft); color: var(--warn); border-radius: 8px; padding: 8px 12px; margin: 12px 0; }
+.imp-notes summary { cursor: pointer; padding: 3px 0; }
+.imp-notes .imp-show { float: right; border: 1px solid currentColor; border-radius: 8px; padding: 0 8px; font-size: 13px; }
+.imp-notes details[open] .imp-show { display: none; }
+.imp-notes ul { margin: 4px 0 8px; padding-left: 22px; font-size: 13px; max-height: 220px; overflow: auto; }
+.sections #sec-pick { max-width: min(60vw, 320px); font-weight: 600; }
+
 </style>
 </head>
 <body>
 <header class="topbar no-print">
-  <div class="brand">PairMaster <span class="version">1.11.1</span> <a class="update-link" id="btn-updates" href="https://github.com/azlanomar89/pairmaster/releases/latest" target="_blank" rel="noopener" title="Opens the PairMaster download page in your browser, where the newest version is listed. Nothing from your tournament is sent.">Check for a newer version</a></div>
+  <div class="brand">PairMaster <span class="version">1.12.0</span> <a class="update-link" id="btn-updates" href="https://github.com/azlanomar89/pairmaster/releases/latest" target="_blank" rel="noopener" title="Opens the PairMaster download page in your browser, where the newest version is listed. Nothing from your tournament is sent.">Check for a newer version</a></div>
   <div class="event" id="event-label"></div>
   <div class="spacer"></div>
   <span class="saved" id="saved-label"></span>
@@ -2674,8 +2690,8 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
   var FORMAT = 'PairMaster event', FORMAT_VERSION = 1;
   var SKIP = { lastSavedName: true, lastBackupRounds: true };
 
-  PM.APP_VERSION = '1.11.1'; // filled in by build.py
-  PM.APP_BUILT = '2026-12-29';     // the day this copy was built (YYYY-MM-DD), filled in by build.py
+  PM.APP_VERSION = '1.12.0'; // filled in by build.py
+  PM.APP_BUILT = '2026-12-31';     // the day this copy was built (YYYY-MM-DD), filled in by build.py
 
   // An offline reminder for an old copy (PairMaster never checks the internet itself). builtIso: the build day;
   // now and snoozeUntil in ms. A note from 60 days after the build, unless "Not now" was chosen until later.
@@ -3148,6 +3164,259 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
   };
 })(PM);
 
+// PairMaster — import a player list (1.12.0).
+// One list pasted from a spreadsheet fills many divisions at once. The first row holds headings (Name, Division,
+// Rating, School, Class, in any order; other columns are not used and never stored).
+//   PM.importRead(text)            reads the pasted text into columns and rows
+//   PM.importPlan(t, read, opts)   says what would be added and what needs checking; changes nothing
+//   PM.importApply(t, plan, opts)  adds the divisions and players of a plan
+//   PM.importNotes(plan)           the things to check, in words
+// Names and division names go through PM.playerName and PM.divisionName, as when typed, so the .TOU is written
+// as for any other event. A division whose rounds are drawn takes no players from a list (late entries go through
+// the division's own box), and a division holds PM.MAX_PLAYERS.
+var PM = (typeof PM !== 'undefined') ? PM : {};
+
+(function (PM) {
+  'use strict';
+  var HEAD = {
+    name: ['name', 'names', 'player', 'players', 'playername', 'fullname', 'nama', 'namapemain', 'namapeserta', 'namapenuh', 'pemain', 'peserta'],
+    division: ['division', 'div', 'category', 'kategori', 'bahagian', 'section', 'group', 'kumpulan'],
+    rating: ['rating', 'ratings', 'rate'],
+    school: ['school', 'sekolah', 'club', 'kelab', 'team', 'pasukan', 'schoolclub', 'schoolorclub'],
+    klass: ['class', 'prizeclass']
+  };
+  function headKey(title) {
+    var k = String(title).toLowerCase().replace(/[^a-z]/g, ''), found = '';
+    Object.keys(HEAD).forEach(function (key) { if (HEAD[key].indexOf(k) >= 0) found = key; });
+    return found;
+  }
+  function clean(x) { return String(x === undefined || x === null ? '' : x).replace(/\s+/g, ' ').trim(); }
+  // The pasted text as rows of cells. A cell in quotes may hold the separator, a line break (made a space) and ""
+  // for a quote: that is how a spreadsheet copies a cell with a line break in it. A quote is only taken that way
+  // when it opens a cell and its closing quote ends the cell; any other quote is just a letter.
+  function table(text, sep) {
+    var rows = [], cells = [], cur = '', line = 1, start = 1, n = text.length, fresh = true, quoted = false;
+    function closes(at) {
+      for (var j = at + 1; j < n && j < at + 4000; j++) {
+        if (text.charAt(j) !== '"') continue;
+        if (text.charAt(j + 1) === '"') { j++; continue; }
+        var k = j + 1;
+        while (k < n && text.charAt(k) === ' ') k++;
+        return k >= n || text.charAt(k) === sep || text.charAt(k) === '\n';
+      }
+      return false;
+    }
+    for (var i = 0; i < n; i++) {
+      var c = text.charAt(i);
+      if (quoted) {
+        if (c === '"' && text.charAt(i + 1) === '"') { cur += '"'; i++; }
+        else if (c === '"') quoted = false;
+        else if (c === '\n') { cur += ' '; line++; }
+        else cur += c;
+      } else if (c === '"' && fresh && closes(i)) { quoted = true; fresh = false; cur = ''; }
+      else if (c === sep) { cells.push(cur); cur = ''; fresh = true; }
+      else if (c === '\n') { cells.push(cur); rows.push({ line: start, cells: cells }); cells = []; cur = ''; line++; start = line; fresh = true; }
+      else { cur += c; if (c !== ' ') fresh = false; }
+    }
+    cells.push(cur); rows.push({ line: start, cells: cells });
+    return rows.map(function (r) { return { line: r.line, cells: r.cells.map(clean) }; })
+      .filter(function (r) { return r.cells.some(function (x) { return x; }); });
+  }
+  // The row of headings: the first of the first ten rows that has a Name heading (a sheet often has a title above
+  // its headings), else the first that has any heading known here. -1 when there is none.
+  function headRow(rows) {
+    var any = -1;
+    for (var i = 0; i < rows.length && i < 10; i++) {
+      var keys = rows[i].cells.map(headKey);
+      if (keys.indexOf('name') >= 0) return i;
+      if (any < 0 && keys.some(function (k) { return k; })) any = i;
+    }
+    return any;
+  }
+
+  PM.importRead = function (text) {
+    text = String(text === undefined || text === null ? '' : text).replace(/\r\n?/g, '\n');
+    var out = { headings: false, headLine: 0, skipped: 0, columns: [{ title: '', key: 'name' }], rows: [], unused: [] };
+    // Cells are separated by tabs (cells copied from a spreadsheet). Comma-separated text is read too, but only
+    // when it has a row of headings: a plain list of names may have a comma inside a name.
+    var rows = table(text, '\t'), at = headRow(rows);
+    if (text.indexOf('\t') < 0) {
+      var byComma = table(text, ','), atComma = headRow(byComma);
+      if (atComma >= 0) { rows = byComma; at = atComma; }
+    }
+    if (at < 0) {
+      out.rows = rows.map(function (r) { return { line: r.line, cells: [r.cells[0]] }; }).filter(function (r) { return r.cells[0]; });
+      return out;
+    }
+    var seen = {}, keys = rows[at].cells.map(headKey).map(function (k) { if (!k || seen[k]) return ''; seen[k] = true; return k; });
+    out.headings = true; out.headLine = rows[at].line; out.skipped = at;
+    out.columns = rows[at].cells.map(function (title, c) { return { title: title, key: keys[c] }; });
+    out.unused = out.columns.filter(function (c) { return !c.key && c.title; }).map(function (c) { return c.title; });
+    out.rows = rows.slice(at + 1);
+    return out;
+  };
+
+  function divKey(name) { return PM.plainText(name).replace(/\s+/g, ' ').trim().toUpperCase(); }
+
+  PM.importPlan = function (t, read, opts) {
+    opts = opts || {};
+    var use = opts.use || {}, used = function (k) { return use[k] !== false; };
+    var plan = { divisions: [], total: 0, cut: [], odd: [], twice: [], badRating: [], cutDivisions: [], merged: [], left: [], unused: [], settings: null, problem: '', empty: [] };
+    var col = {};
+    read.columns.forEach(function (c, i) {
+      if (c.key && (c.key === 'name' || used(c.key))) col[c.key] = i;
+      else if (c.title) plan.unused.push(c.title);
+    });
+    if (col.name === undefined) {
+      if (read.rows.length) plan.problem = 'No Name column was found. The first row needs a heading such as Name.';
+      return plan;
+    }
+    var current = t.sections[opts.current] || t.sections[0], byName = {};
+    read.rows.forEach(function (row) {
+      var cell = function (k) { return col[k] === undefined ? '' : (row.cells[col[k]] || ''); };
+      var raw = PM.plainText(cell('name')).replace(/\s+/g, ' ').trim().replace(/^[\s*]+/, '');
+      var name = PM.playerName(cell('name')).trim();
+      if (!name) { plan.left.push({ line: row.line, text: '', why: 'noname', division: '' }); return; }
+      var dn;
+      var full = '';
+      if (col.division === undefined) dn = current ? current.name : '';
+      else {
+        dn = PM.divisionName(cell('division')).trim();
+        full = PM.plainText(cell('division')).replace(/\s+/g, ' ').trim().toUpperCase().replace(/^[\s*]+/, '');
+      }
+      if (!dn) { plan.left.push({ line: row.line, text: name, why: 'nodivision', division: '' }); return; }
+      var key = divKey(dn), d = byName[key];
+      if (!d) {
+        var index = -1;
+        t.sections.forEach(function (s, i) { if (index < 0 && divKey(s.name) === key) index = i; });
+        var sec = index >= 0 ? t.sections[index] : null;
+        d = byName[key] = { name: sec ? sec.name : dn, index: index, isNew: !sec, players: [], listed: false,
+          drawn: !!sec && PM.roundsDrawn(sec) > 0, room: sec ? PM.playerRoom(sec) : PM.MAX_PLAYERS, seen: {}, fulls: {}, fullList: [] };
+        if (sec) sec.players.forEach(function (pl) { d.seen[String(pl.name).replace(/\s+/g, ' ').trim().toLowerCase()] = true; });
+      }
+      if (d.drawn) { plan.left.push({ line: row.line, text: name, why: 'drawn', division: d.name }); return; }
+      if (d.players.length >= d.room) { plan.left.push({ line: row.line, text: name, why: 'full', division: d.name }); return; }
+      if (!d.listed) { d.listed = true; plan.divisions.push(d); }
+      // a division name over 20 characters is cut; two different names may then be one division
+      if (full && !d.fulls[full]) {
+        d.fulls[full] = true; d.fullList.push(full);
+        if (full.length > 20) plan.cutDivisions.push({ from: full, to: d.name });
+      }
+      var low = name.toLowerCase();
+      if (d.seen[low]) plan.twice.push({ line: row.line, name: name, division: d.name });
+      d.seen[low] = true;
+      if (raw.length > 20) plan.cut.push({ line: row.line, from: raw, to: name, division: d.name });
+      // letters a .TOU cannot hold were made ? (PM.plainText): say so when a name has more ? than was typed
+      var typed = String(cell('name'));
+      if (name.split('?').length > typed.slice(0, 200).split('?').length) plan.odd.push({ line: row.line, from: typed.slice(0, 60), to: name, division: d.name });
+      // a rating as a spreadsheet may show it: 1200.0, 1,450; words for "no rating" are simply unrated
+      var rtext = cell('rating'), rnum = rtext.replace(/^(\d),(\d{3})$/, '$1$2').replace(/^(\d{1,4})\.0+$/, '$1'), rating = /^\d{1,4}$/.test(rnum) && +rnum > 0 ? +rnum : null;
+      if (rating === null && rtext && !/^(0+|-+|x|nr|na|n\/a|none|nil|unrated|tiada|tidak)$/i.test(rtext)) plan.badRating.push({ line: row.line, name: name, text: rtext.slice(0, 20) });
+      d.players.push({ name: name, rating: rating,
+        school: cell('school').slice(0, 30).trim(), klass: cell('klass').slice(0, 20).trim() });
+      plan.total++;
+    });
+    plan.divisions.forEach(function (d) {
+      var cutOnes = d.fullList.filter(function (f) { return f.length > 20; });
+      if (d.fullList.length > 1 && cutOnes.length) plan.merged.push({ to: d.name, from: d.fullList.slice() });
+      delete d.seen; delete d.listed; delete d.room; delete d.drawn; delete d.fulls; delete d.fullList;
+    });
+    // A division with no players that gets none from the list (usually the starter division A) would be written
+    // into the .TOU as an empty division: it is named here so the director can have it removed.
+    if (plan.total) {
+      var gets = {};
+      plan.divisions.forEach(function (d) { if (!d.isNew) gets[d.index] = true; });
+      t.sections.forEach(function (s, i) { if (!s.players.length && !gets[i]) plan.empty.push(s.name); });
+    }
+    if (plan.divisions.some(function (d) { return d.isNew; }) && t.sections[0]) {
+      plan.settings = { from: t.sections[0].name, rounds: t.sections[0].totalRounds || null, prizes: t.sections[0].prizes || null };
+    }
+    return plan;
+  };
+
+  PM.importApply = function (t, plan, opts) {
+    opts = opts || {};
+    var out = { added: 0, created: 0, first: -1, removed: 0 }, model = t.sections[0], firstSec = null;
+    plan.divisions.forEach(function (d) {
+      var sec;
+      if (d.isNew) {
+        sec = PM.addSection(t, d.name); out.created++;
+        if (model && model !== sec) { if (model.totalRounds) sec.totalRounds = model.totalRounds; if (model.prizes) sec.prizes = model.prizes; }
+      } else sec = t.sections[d.index];
+      if (!sec || PM.roundsDrawn(sec) > 0) return;
+      var any = { rating: false, school: false, klass: false };
+      d.players.forEach(function (x) {
+        var pl = PM.addPlayer(sec, x.name);
+        if (!pl) return;
+        out.added++;
+        if (x.rating) { pl.rating = x.rating; any.rating = true; }
+        if (x.school) { pl.school = x.school; any.school = true; }
+        if (x.klass) { pl.klass = x.klass; any.klass = true; }
+      });
+      if (any.rating) sec.useRatings = true;
+      if (any.klass) sec.useClasses = true;
+      if (any.school && opts.keepSchoolsApart) sec.avoidSameSchool = true;
+      if (opts.sortByRating) PM.sortByRating(sec);
+      if (!firstSec) firstSec = sec;
+    });
+    if (opts.removeEmpty && out.added) {
+      (plan.empty || []).forEach(function (name) {
+        for (var i = t.sections.length - 1; i >= 0; i--) {
+          if (t.sections[i].name === name && !t.sections[i].players.length && t.sections.length > 1) { t.sections.splice(i, 1); out.removed++; }
+        }
+      });
+    }
+    out.first = firstSec ? t.sections.indexOf(firstSec) : -1;
+    return out;
+  };
+
+  // ---------- large events (1.12.0) ----------
+  // Past 12 divisions (6 on a narrow screen) the row of division buttons takes too much of the screen, so one
+  // menu with Previous and Next takes its place.
+  PM.useDivisionPicker = function (count, narrow) { return count > (narrow ? 6 : 12); };
+  // The choices of a game's "Change opponent" menu: every other player. With several hundred players a menu per
+  // game, filled in advance, was half a million entries and took seconds to show; each menu is now filled when
+  // it is first used.
+  PM.opponentOptions = function (sec, except, esc) {
+    return sec.players.map(function (pl, q) {
+      return q === except ? '' : '<option value="' + q + '">' + esc(PM.displayName(pl.name)) + '</option>';
+    }).join('');
+  };
+
+  PM.importCount = function (n) { return String(n).replace(/\B(?=(\d{3})+$)/g, ','); };
+
+  PM.importNotes = function (plan) {
+    var notes = [], n;
+    if ((n = plan.cut.length)) notes.push({
+      text: n === 1 ? '1 name is longer than 20 characters and will be cut.' : PM.importCount(n) + ' names are longer than 20 characters and will be cut.',
+      items: plan.cut.map(function (x) { return 'Row ' + x.line + ': ' + x.from + ' becomes ' + x.to; }) });
+    if ((n = plan.odd.length)) notes.push({
+      text: n === 1 ? '1 name has letters a .TOU file cannot hold; each is written as ?.' : PM.importCount(n) + ' names have letters a .TOU file cannot hold; each is written as ?.',
+      items: plan.odd.map(function (x) { return 'Row ' + x.line + ': ' + x.from + ' becomes ' + x.to; }) });
+    if ((n = plan.twice.length)) notes.push({
+      text: n === 1 ? '1 name appears twice in the same division. It is still added.' : PM.importCount(n) + ' names appear twice in the same division. They are still added.',
+      items: plan.twice.map(function (x) { return 'Row ' + x.line + ': ' + x.name + ', division ' + x.division; }) });
+    if ((n = plan.badRating.length)) notes.push({
+      text: n === 1 ? '1 rating could not be read; that player is added as unrated.' : PM.importCount(n) + ' ratings could not be read; those players are added as unrated.',
+      items: plan.badRating.map(function (x) { return 'Row ' + x.line + ': ' + x.name + ', rating ' + x.text; }) });
+    if ((n = plan.cutDivisions.length)) notes.push({
+      text: n === 1 ? '1 division name is longer than 20 characters and will be cut.' : PM.importCount(n) + ' division names are longer than 20 characters and will be cut.',
+      items: plan.cutDivisions.map(function (x) { return x.from + ' becomes ' + x.to; }) });
+    if (plan.merged.length) notes.push({
+      text: 'Different division names become the same once cut, so their players go into one division.',
+      items: plan.merged.map(function (x) { return x.to + ': ' + x.from.join(', '); }) });
+    if ((n = plan.left.length)) notes.push({
+      text: n === 1 ? '1 row will be left out.' : PM.importCount(n) + ' rows will be left out.',
+      items: plan.left.map(function (x) {
+        return 'Row ' + x.line + ': ' + (x.why === 'noname' ? 'no name'
+          : x.why === 'nodivision' ? x.text + ' has no division'
+          : x.why === 'drawn' ? x.text + ', division ' + x.division + ' has rounds drawn already (add late entries on its Players tab)'
+          : x.text + ', division ' + x.division + ' is full (' + PM.MAX_PLAYERS + ' players)');
+      }) });
+    return notes;
+  };
+})(PM);
+
 // PairMaster — user interface, printing and autosave.
 (function (PM) {
   'use strict';
@@ -3182,6 +3451,12 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
     return pl && pl.name === h.name ? h : null;
   }
   function closeHistory() { st.history = st.historyBack = null; st.focusScore = null; }
+  // The choices made for a coming draw (Gibson ticks, "Draw normally", a method chosen by hand) are kept by division
+  // number and round, for this sitting only. They belong to one tournament: when another one comes on screen, or the
+  // divisions are renumbered, they are forgotten, so the next event is asked afresh (1.12.0; before, a "Draw normally"
+  // chosen for round 5 of one event was silently applied to round 5 of the next event opened).
+  function forgetDrawChoices() { draft.gibUntick = {}; draft.gibChoice = {}; draft.planOverride = {}; }
+  function eventShape(t) { return t ? [t.title, t.date].concat(t.sections.map(function (x) { return x.name; })).join('\n') : ''; }
   function forfeitMargin() { return PM.forfeitMarginOf(st.t); }
   function byeNeededText() {
     return 'Choose what a bye or designated win counts for first: a win by 1 (as in AuPair) or by 100 (the Malaysian Scrabble Association norm). ' +
@@ -3228,7 +3503,7 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
     var d = readPrevious(); if (!d) return;
     var cur = PM.worthKeeping(st.t) ? JSON.stringify({ t: st.t, sec: st.sec, round: st.round, tab: st.tab }) : null;
     undoLog.markReplace(st.t);
-    st.t = PM.reportAdopt(PM.adoptOldByes(PM.plainEvent(d.t))); var pv = PM.viewState(d, st.t); st.sec = pv.sec; st.round = pv.round; st.tab = pv.tab; closeHistory();
+    st.t = PM.reportAdopt(PM.adoptOldByes(PM.plainEvent(d.t))); var pv = PM.viewState(d, st.t); forgetDrawChoices(); st.sec = pv.sec; st.round = pv.round; st.tab = pv.tab; closeHistory();
     try { if (cur) localStorage.setItem(PREV_KEY, cur); else localStorage.removeItem(PREV_KEY); } catch (e) { /* the restored one is on screen and autosaved */ }
     changed();
   }
@@ -3291,6 +3566,7 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
       var d = JSON.parse(raw);
       if (!d || !PM.validTournament(d.t)) throw new Error('damaged');
       st.t = PM.reportAdopt(PM.adoptOldByes(PM.plainEvent(d.t)));
+      forgetDrawChoices();
       var view = PM.viewState(d, st.t); st.sec = view.sec; st.round = view.round; st.tab = view.tab;   // an odd remembered view never costs the tournament
       undoLog.reset(st.t);
       return true;
@@ -3355,6 +3631,104 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
     back.onclick = function () { close(null); };
     place.focus();
   }
+
+  // ---------- import a player list (1.12.0): see src/import.js ----------
+  // One list pasted from a spreadsheet, shown as a plan (divisions, counts, things to check) before anything is
+  // added. Part of the page like the report box; one Undo takes the whole import back.
+  function importBox() {
+    if (boxOpen) return;
+    var before = document.activeElement, wrap = document.createElement('div'), use = {}, sortIt = false, apart = false, dropEmpty = true;
+    wrap.className = 'modal-back no-print'; wrap.id = 'imp-box';
+    wrap.innerHTML = '<div class="modal wide" role="dialog" aria-modal="true" aria-labelledby="imp-h">' +
+      '<h2 id="imp-h">Import a player list</h2>' +
+      '<p id="imp-intro">Copy the cells from Excel or Google Sheets, with their headings, and paste them here. Nothing is added until you click Add.</p>' +
+      '<textarea id="imp-text" class="imp-paste" spellcheck="false" aria-labelledby="imp-h" aria-describedby="imp-intro" ' +
+      'placeholder="Name&#9;Division&#9;School&#9;Rating&#10;First player&#9;Under 12&#9;School A&#9;&#10;Second player&#9;Open&#9;School B&#9;1200"></textarea>' +
+      '<div id="imp-out" aria-live="polite"></div>' +
+      '<div class="row"><button id="imp-add" class="primary" disabled>Nothing to add yet</button> <button id="imp-back">Go back</button></div></div>';
+    document.body.appendChild(wrap); boxOpen = true;
+    var text = $('imp-text'), outEl = $('imp-out'), add = $('imp-add'), modal = wrap.firstChild;
+    function current() { return PM.importPlan(st.t, PM.importRead(text.value), { current: st.sec, use: use }); }
+    function close() {
+      if (!boxOpen) return;
+      boxOpen = false; document.removeEventListener('keydown', keys, true);
+      if (wrap.parentNode) wrap.parentNode.removeChild(wrap);
+      if (before && before.focus && document.body.contains(before)) { try { before.focus(); } catch (e) { /* nothing to return to */ } }
+    }
+    function keys(e) {   // Escape goes back; Tab stays inside the box
+      if (e.key === 'Escape') { e.preventDefault(); close(); return; }
+      if (e.key !== 'Tab') return;
+      var f = Array.prototype.filter.call(modal.querySelectorAll('textarea, input, button, summary'), function (x) { return !x.disabled; });
+      var at = f.indexOf(document.activeElement), next = f[(at + (e.shiftKey ? f.length - 1 : 1) + f.length) % f.length] || text;
+      e.preventDefault(); next.focus();
+    }
+    function show() {
+      var read = PM.importRead(text.value), plan = PM.importPlan(st.t, read, { current: st.sec, use: use }), h = '';
+      if (!read.rows.length && !/\S/.test(text.value)) { outEl.innerHTML = ''; add.disabled = true; add.textContent = 'Nothing to add yet'; return; }
+      h += '<p class="hint">' + PM.importCount(read.rows.length) + ' row' + (read.rows.length === 1 ? '' : 's') + ' read.</p>';
+      if (plan.problem) h += '<div class="imp-notes"><div>' + esc(plan.problem) + '</div></div>';
+      if (read.skipped) h += '<p class="hint">The headings were found in row ' + read.headLine + '. The row' + (read.skipped === 1 ? '' : 's') + ' above ' + (read.skipped === 1 ? 'it is' : 'them are') + ' not used.</p>';
+      if (read.headings) {
+        var LABEL = { name: 'Name', division: 'Division', rating: 'Rating', school: 'School', klass: 'Class' };
+        h += '<div class="imp-label">Columns read</div><div class="imp-cols">' + read.columns.filter(function (c) { return c.key; }).map(function (c) {
+          return '<label><input type="checkbox" data-imp-col="' + c.key + '"' + (c.key === 'name' ? ' checked disabled' : use[c.key] === false ? '' : ' checked') + '> ' + LABEL[c.key] +
+            (c.title.toLowerCase() !== LABEL[c.key].toLowerCase() ? ' <span class="hint">(' + esc(c.title) + ')</span>' : '') + '</label>';
+        }).join('') + (read.unused.length ? '<span class="hint">Not used: ' + esc(read.unused.join(', ')) + '</span>' : '') + '</div>' +
+          '<p class="hint">Untick a column to leave it out. Columns that are not used are never stored.' +
+          (read.columns.some(function (c) { return c.key === 'klass'; }) ? ' Class means a prize class (such as Newcomer), not a classroom.' : '') + '</p>';
+      } else {
+        h += '<p class="hint">No headings were found in the first row, so every line is read as one name for division <b>' + esc(sec().name) +
+          '</b>. To fill several divisions, put the headings Name and Division in the first row.</p>';
+      }
+      if (plan.divisions.length) {
+        h += '<div class="imp-label">Where the players go</div><table class="imp-divs"><thead><tr><th>Division</th><th class="num">Players</th><th></th></tr></thead><tbody>' +
+          plan.divisions.map(function (d) {
+            var have = d.isNew ? 0 : st.t.sections[d.index].players.length;
+            return '<tr><td>' + esc(d.name) + '</td><td class="num">' + PM.importCount(d.players.length) + '</td><td>' +
+              (d.isNew ? '<span class="pill">new division</span>' : '<span class="hint">already here, ' + (have ? PM.importCount(have) + ' player' + (have === 1 ? '' : 's') + ' so far' : 'empty') + '</span>') + '</td></tr>';
+          }).join('') + '<tr><td><b>Total</b></td><td class="num"><b>' + PM.importCount(plan.total) + '</b></td><td></td></tr></tbody></table>';
+        if (plan.settings) h += '<p class="hint">New divisions get the rounds and prize places of ' + esc(plan.settings.from) + ': ' +
+          (plan.settings.rounds ? plan.settings.rounds + ' round' + (plan.settings.rounds === 1 ? '' : 's') : 'rounds not set yet') + ', ' +
+          (plan.settings.prizes ? plan.settings.prizes + ' prize place' + (plan.settings.prizes === 1 ? '' : 's') : 'no prize places set') + '. You can change them in each division.</p>';
+      }
+      var notes = PM.importNotes(plan);
+      if (notes.length) h += '<div class="imp-notes">' + notes.map(function (n) {
+        return '<details><summary>' + esc(n.text) + ' <span class="imp-show">Show</span></summary><ul>' + n.items.slice(0, 200).map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') +
+          (n.items.length > 200 ? '<li>…and ' + PM.importCount(n.items.length - 200) + ' more</li>' : '') + '</ul></details>';
+      }).join('') + '</div>';
+      var rated = plan.divisions.some(function (d) { return d.players.some(function (x) { return x.rating; }); });
+      var schooled = plan.divisions.some(function (d) { return d.players.some(function (x) { return x.school; }); });
+      if (rated) h += '<label class="imp-tick"><input type="checkbox" id="imp-sort"' + (sortIt ? ' checked' : '') + '> Sort each division by rating, highest first</label>' +
+        '<p class="hint">Left unticked, each division keeps the order of your list. Unrated players stay in their order after the rated ones.</p>';
+      if (schooled) h += '<label class="imp-tick"><input type="checkbox" id="imp-apart"' + (apart ? ' checked' : '') + '> Keep schoolmates apart in the draw</label>' +
+        '<p class="hint">Left unticked, the schools are stored and you can turn this on later in each division.</p>';
+      if (plan.empty.length) h += '<label class="imp-tick"><input type="checkbox" id="imp-empty"' + (dropEmpty ? ' checked' : '') + '> Remove division' + (plan.empty.length === 1 ? ' ' : 's ') +
+        esc(plan.empty.join(', ')) + ', which ' + (plan.empty.length === 1 ? 'has' : 'have') + ' no players</label>' +
+        '<p class="hint">An empty division would be written into the .TOU file. Untick to keep it.</p>';
+      outEl.innerHTML = h;
+      add.disabled = !plan.total;
+      add.textContent = plan.total ? 'Add ' + PM.importCount(plan.total) + ' player' + (plan.total === 1 ? '' : 's') : 'Nothing to add yet';
+      outEl.querySelectorAll('[data-imp-col]').forEach(function (b) { b.onchange = function () { use[b.dataset.impCol] = b.checked; show(); }; });
+      if ($('imp-sort')) $('imp-sort').onchange = function () { sortIt = this.checked; };
+      if ($('imp-apart')) $('imp-apart').onchange = function () { apart = this.checked; };
+      if ($('imp-empty')) $('imp-empty').onchange = function () { dropEmpty = this.checked; };
+    }
+    text.oninput = show;
+    $('imp-back').onclick = close;
+    add.onclick = function () {
+      var plan = current();
+      if (!plan.total) return;
+      var rated = plan.divisions.some(function (d) { return d.players.some(function (x) { return x.rating; }); });
+      var out = PM.importApply(st.t, plan, { sortByRating: sortIt && rated, keepSchoolsApart: apart, removeEmpty: dropEmpty });
+      close();
+      st.sec = out.first >= 0 ? out.first : Math.min(st.sec, st.t.sections.length - 1);
+      if (out.removed) { draft.finalSeenFor = null; forgetDrawChoices(); }   // division numbers shift, as when one is deleted
+      st.tab = 'players'; st.round = defaultRound(sec()); st.standRound = null; closeHistory(); changed();
+      flash(PM.importCount(out.added) + ' player' + (out.added === 1 ? '' : 's') + ' added to ' + plan.divisions.length + ' division' + (plan.divisions.length === 1 ? '' : 's') + ' ✓ Undo takes them all back.');
+    };
+    document.addEventListener('keydown', keys, true);
+    text.focus();
+  }
   function sendReport() {
     var w = practice ? null : PM.reportWaiting(st.t), url = PM.reportUrl();
     if (!w || !url || reportBusy || otherTab || typeof fetch !== 'function' || navigator.onLine === false) return;
@@ -3417,6 +3791,7 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
   function undo() {
     var back = undoLog.undo(st.t);
     if (!back) return;
+    if (eventShape(back) !== eventShape(st.t)) forgetDrawChoices();   // another tournament, or other divisions, came back
     st.t = back;
     if (st.sec >= st.t.sections.length) st.sec = 0;
     changed();
@@ -3424,7 +3799,7 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
   }
 
   function freshTournament() {
-    st.t = PM.newTournament(todayDMY(), 'New tournament', 'M');
+    st.t = PM.newTournament(todayDMY(), 'New tournament', 'M'); forgetDrawChoices();
     PM.addSection(st.t, 'A');
     st.sec = 0; st.round = 1; st.tab = 'players'; closeHistory();
   }
@@ -3540,7 +3915,7 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
       else if (waiting) reportTried = 0;   // agreed just now: send at once, even if another event reported a moment ago
       undoLog.markReplace(st.t);
       var fnote = PM.oldForfeitNote(t); if (fnote) t.forfeitNoted = true;
-      st.t = t; st.sec = 0; st.round = defaultRound(t.sections[0]); st.tab = 'round'; closeHistory(); changed();
+      st.t = t; st.sec = 0; st.round = defaultRound(t.sections[0]); st.tab = 'round'; closeHistory(); forgetDrawChoices(); changed();
       if (fnote) alert(fnote);
     } catch (e) { alert('Could not open ' + fname + ': ' + e.message); }
   }
@@ -3563,7 +3938,7 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
       PM.carrySchools(st.t, t);
       undoLog.markReplace(st.t);
       var fnote = PM.oldForfeitNote(t); if (fnote) t.forfeitNoted = true;
-      st.t = t; st.sec = 0; st.round = defaultRound(t.sections[0]); st.tab = 'round'; closeHistory(); changed();
+      st.t = t; st.sec = 0; st.round = defaultRound(t.sections[0]); st.tab = 'round'; closeHistory(); forgetDrawChoices(); changed();
       if (fnote) alert(fnote);
     } catch (e) { alert('Could not open ' + fname + ': ' + e.message); }
   }
@@ -3730,13 +4105,31 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
     $('event-label').textContent = st.t.title + (st.t.date ? ' · ' + st.t.date : '');
     Array.prototype.forEach.call($('tabs').children, function (b) { b.classList.toggle('active', b.dataset.tab === st.tab); b.setAttribute('aria-selected', b.dataset.tab === st.tab ? 'true' : 'false'); });
     var bar = $('section-bar');
-    bar.innerHTML = '<span class="hint">Division:</span>' + st.t.sections.map(function (s, i) {
-      return '<button class="chip' + (i === st.sec ? ' active' : '') + '" data-sec="' + i + '">' + esc(s.name) +
-        ' <span class="hint">(' + s.players.length + ')</span></button>';
-    }).join('') + '<button class="small" id="add-sec">+ Add division</button>';
-    bar.querySelectorAll('[data-sec]').forEach(function (b) {
-      b.onclick = function () { st.sec = +b.dataset.sec; st.round = defaultRound(sec()); st.standRound = null; closeHistory(); changed(); };
-    });
+    var nSecs = st.t.sections.length, picker = PM.useDivisionPicker(nSecs, window.innerWidth <= 760);
+    // 1.12.0: with many divisions one menu, with Previous and Next, takes the place of the row of buttons
+    bar.innerHTML = '<span class="hint">Division:</span>' + (picker
+      ? '<button class="small" id="sec-prev" aria-label="Previous division" title="Previous division"' + (st.sec <= 0 ? ' disabled' : '') + '>‹</button>' +
+        '<select id="sec-pick" aria-label="Division">' + st.t.sections.map(function (s, i) {
+          return '<option value="' + i + '"' + (i === st.sec ? ' selected' : '') + '>' + esc(s.name) + ' (' + s.players.length + ')</option>';
+        }).join('') + '</select>' +
+        '<button class="small" id="sec-next" aria-label="Next division" title="Next division"' + (st.sec >= nSecs - 1 ? ' disabled' : '') + '>›</button>' +
+        '<span class="hint">' + (st.sec + 1) + ' of ' + nSecs + '</span>'
+      : st.t.sections.map(function (s, i) {
+        return '<button class="chip' + (i === st.sec ? ' active' : '') + '" data-sec="' + i + '">' + esc(s.name) +
+          ' <span class="hint">(' + s.players.length + ')</span></button>';
+      }).join('')) + '<button class="small" id="add-sec">+ Add division</button><button class="small" id="imp-open" title="Paste one list from a spreadsheet to fill several divisions at once">Import a player list</button>';
+    var goSec = function (i, back) {
+      if (!(i >= 0 && i < st.t.sections.length)) return;
+      st.sec = i; st.round = defaultRound(sec()); st.standRound = null; closeHistory(); changed();
+      if (back && $(back) && !$(back).disabled) $(back).focus(); else if (back && $('sec-pick')) $('sec-pick').focus();
+    };
+    bar.querySelectorAll('[data-sec]').forEach(function (b) { b.onclick = function () { goSec(+b.dataset.sec); }; });
+    if (picker) {
+      $('sec-pick').onchange = function () { goSec(+this.value, 'sec-pick'); };
+      $('sec-prev').onclick = function () { goSec(st.sec - 1, 'sec-prev'); };
+      $('sec-next').onclick = function () { goSec(st.sec + 1, 'sec-next'); };
+    }
+    $('imp-open').onclick = importBox;
     $('add-sec').onclick = function () {
       var n = prompt('Name of the new division (e.g. B, ADVANCED, INTERMEDIATE):');
       if (!n) return;
@@ -3912,7 +4305,7 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
     };
     if ($('s-del')) $('s-del').onclick = function () {
       if (!confirm('Delete division ' + s.name + ' and its players?')) return;
-      st.t.sections.splice(st.sec, 1); st.sec = 0; draft.finalSeenFor = null; changed();   // numbers shift: "seen" starts afresh
+      st.t.sections.splice(st.sec, 1); st.sec = 0; draft.finalSeenFor = null; forgetDrawChoices(); changed();   // numbers shift: "seen" starts afresh
     };
     var starNote = 'An asterisk at the start of a name was left out: in a .TOU file such a line is read as a division.', starDropped = false;
     var leftOut = 0;   // names that did not fit: a division holds PM.MAX_PLAYERS
@@ -4235,11 +4628,6 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
       rows.push({ a: a, b: b, table: tables[st.sec + ':' + a] });
     });
     rows.sort(function (x, y) { return (x.table || 0) - (y.table || 0); });
-    var playerOpts = function (sel) {
-      return '<option value="">Change opponent…</option>' + s.players.map(function (pl, q) {
-        return q === sel ? '' : '<option value="' + q + '">' + nm(s, q) + '</option>';
-      }).join('');
-    };
     h += '<p class="hint">Type a score and press Enter (Next on a phone keyboard) to jump to the next box; if your keypad has neither, tap the next box. <span class="starter">*</span> = starts the game. Click ⇄ to change who starts.</p>' +
       '<div class="row"><input id="r-find" placeholder="Table number or name, then Enter" size="30" title="Shortcut: press / to come here">' +
       '<span class="hint">Type a table number or the start of a name and press Enter to jump to that game.</span></div>' +
@@ -4254,7 +4642,7 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
         (s.avoidSameSchool === true && PM.schoolOf(s, row.a) && PM.schoolOf(s, row.a) === PM.schoolOf(s, row.b) ? ' <span class="pill warn" title="Both players are from ' + esc(s.players[row.a].school) + '">same school</span>' : '') + '</td>' +
         '<td class="result" id="res-' + row.a + '">' + resultText(s, row.a, r) + '</td>' +
         '<td class="actions"><button class="small" data-toggle="' + row.a + '" title="Change who starts" aria-label="Change who starts">⇄</button> ' +
-        '<select class="small" aria-label="Change opponent" data-repair="' + row.a + '">' + playerOpts(row.a) + '</select> ' +
+        '<select class="small" aria-label="Change opponent" data-repair="' + row.a + '" data-lazy="1"><option value="">Change opponent…</option></select> ' +
         '<select class="small" aria-label="Nongame: designated result or forfeit" data-ng="' + row.a + '">' + PM.nongameOptions(nm(s, row.a), row.a, nm(s, row.b), row.b, forfeitMargin()) + '</select></td>' +
         '<td class="more"><button class="small more-btn" data-more aria-expanded="false" title="Change who starts, the opponent, or record a nongame">⋯ More</button></td></tr>';
     });
@@ -4263,7 +4651,7 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
         : nongameLabel(g) + vsText(s, p, r);
       h += '<tr class="bye"><td></td><td>' + nm(s, p) + (s.players[p].missing ? ' <span class="pill warn">missing</span>' : '') + '</td><td colspan="3"><span class="pill">' + label + '</span></td><td></td>' +
         '<td class="actions"><select class="small" data-ngself="' + p + '"><option value="">Change…</option><option value="W">Designated win</option><option value="L">Designated loss</option><option value="D">Designated draw</option></select> ' +
-        '<select class="small" data-repair="' + p + '">' + playerOpts(p).replace('Change opponent…', 'Pair with…') + '</select></td></tr>';
+        '<select class="small" aria-label="Pair with" data-repair="' + p + '" data-lazy="1"><option value="">Pair with…</option></select></td></tr>';
     });
     h += '</tbody></table></div>';
 
@@ -4497,6 +4885,13 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
       b.onclick = function () { PM.toggleStart(s, r, +b.dataset.toggle); changed(); };
     });
     main.querySelectorAll('[data-repair]').forEach(function (sel) {
+      // 1.12.0: the list of players is put into a menu when it is first used (see PM.opponentOptions)
+      var fill = function () {
+        if (!sel.dataset.lazy) return;
+        delete sel.dataset.lazy;
+        sel.insertAdjacentHTML('beforeend', PM.opponentOptions(s, +sel.dataset.repair, esc));
+      };
+      ['pointerdown', 'mousedown', 'touchstart', 'focus', 'keydown'].forEach(function (ev) { sel.addEventListener(ev, fill); });
       sel.onchange = function () {
         if (this.value === '') return;
         try { PM.setPairing(s, r, +this.dataset.repair, +this.value); } catch (e) { alert(e.message); }
@@ -5369,6 +5764,7 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
   function startPractice(fresh) {
     practice = true; closeHistory();
     if (fresh || !load()) { st.t = PM.sampleTournament(); st.sec = 0; st.round = 1; st.tab = 'players'; }
+    forgetDrawChoices();
     st.t.title = st.t.title || 'Practice tournament';
     undoLog.reset(st.t); document.body.classList.add('practicing'); changed();
     flash('Practice started: try the Players, Rounds & scores, Standings and Print tabs');

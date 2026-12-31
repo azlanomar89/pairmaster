@@ -55,6 +55,21 @@ up to 500 players and 60-player, 59-round events.
 
 ## Versions
 
+- **1.12.0**: import a player list. On the Players tab, **Import a player list** takes one list pasted from Excel or
+  Google Sheets, with headings in its first row (Name, Division, Rating, School, Class, in any order; other columns
+  are not used and never stored), and fills several divisions at once, creating the ones that do not exist yet.
+  Before anything is added PairMaster shows where the players go and what to check: names that will be cut to 20
+  characters, the same name twice in a division, rows left out. The list keeps its own order; sorting each division
+  by rating is a tick box. One Undo takes the whole import back. A template is on the site
+  (`samples/PLAYERS.csv`). The paste box in each division stays as it was, and the `.TOU` is written as before.
+  Two more changes for large events: past 12 divisions (6 on a phone) one **Division** menu with Previous and Next
+  takes the place of the row of division buttons, and Rounds & scores opens at once with several hundred players
+  in a division (each game's Change opponent menu is filled when it is first used; with 999 players the tab took
+  about two seconds before).
+  Also fixed: a choice made for a coming draw (Draw normally at a Gibson alert, a Gibson tick, a method chosen by
+  hand against the draw plan) was remembered by division number and round only, so it was silently applied to
+  the same round of the next tournament opened in the same sitting. Such choices now belong to one tournament:
+  open another, start a new one, or delete a division, and PairMaster asks afresh.
 - **1.11.1**: a division holds up to 999 players. A `.TOU` file has three columns for an opponent's number, so from the
   1000th player the saved file was not read back as the same event. PairMaster now stops at 999, says how many names
   were not added, and asks you to put the rest in another division. Nothing else changes: the draw and the `.TOU` of
