@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-oTfZT4uSGZSqX79+FZZxQMF3qaVwW3bzq+8+XkyWY0k='; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'; connect-src https://script.google.com/macros/s/AKfycbwPm4kQbj5EkJKvhTbLvUpWfsS1-5eEIyKNvJnHQeg3Qb3sGavpPQwTzfFVtXqvuHTs/exec https://script.googleusercontent.com">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-k9cdpkNtC3J/VFtLOyQdFUywWyVDzM/nUtLDf3eKw8M='; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'; connect-src https://script.google.com/macros/s/AKfycbwPm4kQbj5EkJKvhTbLvUpWfsS1-5eEIyKNvJnHQeg3Qb3sGavpPQwTzfFVtXqvuHTs/exec https://script.googleusercontent.com">
 <title>PairMaster</title>
 <style>
 :root {
@@ -248,7 +248,7 @@ tr.prize-head th { text-align: left; padding-top: 10px; font-size: 1.05em; }
 </head>
 <body>
 <header class="topbar no-print">
-  <div class="brand">PairMaster <span class="version">1.12.0</span> <a class="update-link" id="btn-updates" href="https://github.com/azlanomar89/pairmaster/releases/latest" target="_blank" rel="noopener" title="Opens the PairMaster download page in your browser, where the newest version is listed. Nothing from your tournament is sent.">Check for a newer version</a></div>
+  <div class="brand">PairMaster <span class="version">1.12.1</span> <a class="update-link" id="btn-updates" href="https://github.com/azlanomar89/pairmaster/releases/latest" target="_blank" rel="noopener" title="Opens the PairMaster download page in your browser, where the newest version is listed. Nothing from your tournament is sent.">Check for a newer version</a></div>
   <div class="event" id="event-label"></div>
   <div class="spacer"></div>
   <span class="saved" id="saved-label"></span>
@@ -2690,7 +2690,7 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
   var FORMAT = 'PairMaster event', FORMAT_VERSION = 1;
   var SKIP = { lastSavedName: true, lastBackupRounds: true };
 
-  PM.APP_VERSION = '1.12.0'; // filled in by build.py
+  PM.APP_VERSION = '1.12.1'; // filled in by build.py
   PM.APP_BUILT = '2026-12-31';     // the day this copy was built (YYYY-MM-DD), filled in by build.py
 
   // An offline reminder for an old copy (PairMaster never checks the internet itself). builtIso: the build day;
@@ -3211,7 +3211,7 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
       if (quoted) {
         if (c === '"' && text.charAt(i + 1) === '"') { cur += '"'; i++; }
         else if (c === '"') quoted = false;
-        else if (c === '\n') { cur += ' '; line++; }
+        else if (c === '\n') cur += ' ';   // not a new row: rows are numbered as in the sheet (1.12.1)
         else cur += c;
       } else if (c === '"' && fresh && closes(i)) { quoted = true; fresh = false; cur = ''; }
       else if (c === sep) { cells.push(cur); cur = ''; fresh = true; }

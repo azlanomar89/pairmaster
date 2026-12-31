@@ -55,6 +55,9 @@ up to 500 players and 60-player, 59-round events.
 
 ## Versions
 
+- **1.12.1**: in **Import a player list**, the row numbers in the notes are the rows of your sheet. A cell with a line
+  break inside it (Alt+Enter) was counted as an extra row, so every note below it pointed one row too far down.
+  The players and divisions were always read correctly; only the row numbers shown were off.
 - **1.12.0**: import a player list. On the Players tab, **Import a player list** takes one list pasted from Excel or
   Google Sheets, with headings in its first row (Name, Division, Rating, School, Class, in any order; other columns
   are not used and never stored), and fills several divisions at once, creating the ones that do not exist yet.
