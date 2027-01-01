@@ -95,14 +95,16 @@ th { color: var(--muted); font-weight: 600; }
 <p>When the players are in a spreadsheet, you do not have to paste them division by division. On the Players tab click <b>Import a player list</b>.</p>
 <ol>
   <li>In Excel or Google Sheets, give the first row headings: <b>Name</b> and <b>Division</b>, and if you have them <b>Rating</b>, <b>School</b> and <b>Class</b>. The columns can be in any order. Other columns (a phone number, an identity number) are not used and never stored. A ready-made sheet is here: <a href="samples/PLAYERS.csv">PLAYERS.csv</a>.</li>
-  <li>Select the cells, headings included, copy them, and paste them into the box.</li>
+  <li>Select the cells, headings included, copy them, and paste them into the box. Or click <b>Open a file</b> and choose the workbook itself (<code>.xlsx</code>) or a <code>.csv</code> file: it is read on your computer only and gives the same result as a paste. If the workbook has several sheets, the one with a Name heading is shown and a <b>Sheet</b> menu lets you pick another.</li>
   <li>Read what PairMaster shows: the divisions and how many players each gets (a division that does not exist yet is created, with the rounds and prize places of your first division), names longer than 20 characters that will be cut, the same name twice in one division, and rows that will be left out. Click <b>Show</b> on a note to see the rows.</li>
   <li>Click <b>Add</b>. Nothing is added before that, and one <b>Undo</b> takes the whole list back.</li>
 </ol>
 <ul>
   <li>Each division keeps the order of your list. Tick <b>Sort each division by rating</b> if you want the highest rated first.</li>
   <li><b>Class</b> means a prize class such as Newcomer, not a classroom. Untick the column in the box if your sheet uses it for something else.</li>
-  <li>A row with no division is left out, and so is a row for a division whose rounds are already drawn: add late entries on that division's own Players tab.</li>
+  <li><b>Late entries:</b> add the new players to your sheet and paste or open the whole list again. Players who are already in their division are left as they are, and only the new names are added, at the end of each division. The box says how many are already here before you click Add. Names are compared without regard to capitals or extra spaces; a player whose name you corrected in the sheet counts as a new player, so correct the name in PairMaster as well. Ratings and schools of players already here are not changed by a second import.</li>
+  <li>A row with no division is left out, and so is a new name for a division whose rounds are already drawn: add that late entry on the division's own Players tab.</li>
+  <li>An old <code>.xls</code> file or a workbook with a password cannot be opened: save it as <code>.xlsx</code> or <code>.csv</code> first, or copy and paste. From Google Sheets, use File → Download.</li>
   <li>A list with no headings is read as one name per line for the division on screen.</li>
   <li>The headings may sit below a title: PairMaster looks for them in the first ten rows. Names in letters a <code>.TOU</code> file cannot hold (it takes plain Latin letters only) are written as <code>?</code> and listed, so you can type them in Latin letters in your sheet first. A division name is cut to 20 characters like a player's name; if two names become the same that way, the box says so.</li>
   <li>A division that has no players and gets none from the list (usually the division A that every new tournament starts with) is removed when you click Add, unless you untick that line: an empty division would be written into the <code>.TOU</code> file.</li>
@@ -253,7 +255,7 @@ th { color: var(--muted); font-weight: 600; }
 <h3>How do I get a newer version?</h3>
 <p>A downloaded PairMaster never updates itself: it doesn't look for a newer version on the internet. The version you have is shown next to the name at the top. About two months after a copy was made, a note in the bar under the top says how old it is, as a reminder to check; it works out the age from your computer's date, without going online. <b>Not now</b> hides it for 30 days. Click <b>Check for a newer version</b> to see the newest one on the download page. To update: click <b>Save</b> in your current version, download the new zip and replace your old <code>PairMaster.html</code>, then open it (and, if your tournament isn't on screen, <b>Open</b> your <code>.pairmaster</code> file). Newer versions open files saved by older ones. Best between tournaments, not in the middle of one. The web page version (azlanomar89.github.io/pairmaster) is always the newest.</p>
 
-<p class="lead" style="margin-top:48px">PairMaster 1.12.1 by Mohamad Azlan Omar · free software under the MIT licence. Not affiliated with the authors of AuPair or TSH.</p>
+<p class="lead" style="margin-top:48px">PairMaster 1.13.0 by Mohamad Azlan Omar · free software under the MIT licence. Not affiliated with the authors of AuPair or TSH.</p>
 </main>
 </body>
 </html>

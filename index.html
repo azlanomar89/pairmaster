@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-k9cdpkNtC3J/VFtLOyQdFUywWyVDzM/nUtLDf3eKw8M='; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'; connect-src https://script.google.com/macros/s/AKfycbwPm4kQbj5EkJKvhTbLvUpWfsS1-5eEIyKNvJnHQeg3Qb3sGavpPQwTzfFVtXqvuHTs/exec https://script.googleusercontent.com">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-2wHC2DqsIbSLWAHxX+DsfGfOsHMXjAtLfqiTUzTQEPA='; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'; connect-src https://script.google.com/macros/s/AKfycbwPm4kQbj5EkJKvhTbLvUpWfsS1-5eEIyKNvJnHQeg3Qb3sGavpPQwTzfFVtXqvuHTs/exec https://script.googleusercontent.com">
 <title>PairMaster</title>
 <style>
 :root {
@@ -231,6 +231,10 @@ tr.prize-head th { text-align: left; padding-top: 10px; font-size: 1.05em; }
 /* the import box (1.12.0): one pasted list for many divisions, with a plan before anything is added */
 .modal.wide { max-width: 760px; }
 .imp-paste { width: 100%; box-sizing: border-box; height: 110px; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px; white-space: pre; overflow: auto; resize: vertical; }
+.imp-file { margin: 0 0 8px; gap: 8px 12px; align-items: center; flex-wrap: wrap; }
+.modal .imp-file label { display: flex; gap: 6px; align-items: center; font-weight: 400; margin: 0; }
+.modal .imp-file label[hidden], .imp-file input[hidden] { display: none; }
+.modal .imp-file select { width: auto; max-width: 220px; }
 .imp-label { font-weight: 600; margin: 12px 0 4px; }
 .imp-cols { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: center; }
 .modal .imp-cols label, .modal .imp-tick { display: flex; gap: 6px; align-items: center; font-weight: 400; margin: 0; }
@@ -248,7 +252,7 @@ tr.prize-head th { text-align: left; padding-top: 10px; font-size: 1.05em; }
 </head>
 <body>
 <header class="topbar no-print">
-  <div class="brand">PairMaster <span class="version">1.12.1</span> <a class="update-link" id="btn-updates" href="https://github.com/azlanomar89/pairmaster/releases/latest" target="_blank" rel="noopener" title="Opens the PairMaster download page in your browser, where the newest version is listed. Nothing from your tournament is sent.">Check for a newer version</a></div>
+  <div class="brand">PairMaster <span class="version">1.13.0</span> <a class="update-link" id="btn-updates" href="https://github.com/azlanomar89/pairmaster/releases/latest" target="_blank" rel="noopener" title="Opens the PairMaster download page in your browser, where the newest version is listed. Nothing from your tournament is sent.">Check for a newer version</a></div>
   <div class="event" id="event-label"></div>
   <div class="spacer"></div>
   <span class="saved" id="saved-label"></span>
@@ -2690,8 +2694,8 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
   var FORMAT = 'PairMaster event', FORMAT_VERSION = 1;
   var SKIP = { lastSavedName: true, lastBackupRounds: true };
 
-  PM.APP_VERSION = '1.12.1'; // filled in by build.py
-  PM.APP_BUILT = '2026-12-31';     // the day this copy was built (YYYY-MM-DD), filled in by build.py
+  PM.APP_VERSION = '1.13.0'; // filled in by build.py
+  PM.APP_BUILT = '2027-01-01';     // the day this copy was built (YYYY-MM-DD), filled in by build.py
 
   // An offline reminder for an old copy (PairMaster never checks the internet itself). builtIso: the build day;
   // now and snoozeUntil in ms. A note from 60 days after the build, unless "Not now" was chosen until later.
@@ -3173,7 +3177,8 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
 //   PM.importNotes(plan)           the things to check, in words
 // Names and division names go through PM.playerName and PM.divisionName, as when typed, so the .TOU is written
 // as for any other event. A division whose rounds are drawn takes no players from a list (late entries go through
-// the division's own box), and a division holds PM.MAX_PLAYERS.
+// the division's own box), and a division holds PM.MAX_PLAYERS. A list imported again adds only the names that are
+// not in their division yet (1.13.0), so the updated sheet can be pasted whole for late entries.
 var PM = (typeof PM !== 'undefined') ? PM : {};
 
 (function (PM) {
@@ -3261,7 +3266,7 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
   PM.importPlan = function (t, read, opts) {
     opts = opts || {};
     var use = opts.use || {}, used = function (k) { return use[k] !== false; };
-    var plan = { divisions: [], total: 0, cut: [], odd: [], twice: [], badRating: [], cutDivisions: [], merged: [], left: [], unused: [], settings: null, problem: '', empty: [] };
+    var plan = { divisions: [], total: 0, cut: [], odd: [], twice: [], badRating: [], cutDivisions: [], merged: [], left: [], unused: [], settings: null, problem: '', empty: [], here: [], elsewhere: [] };
     var col = {};
     read.columns.forEach(function (c, i) {
       if (c.key && (c.key === 'name' || used(c.key))) col[c.key] = i;
@@ -3272,6 +3277,12 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
       return plan;
     }
     var current = t.sections[opts.current] || t.sections[0], byName = {};
+    // 1.13.0: a list imported again (late entries) adds only the names that are not in their division yet. Names
+    // are compared as they are stored (cut to 20 characters), without regard to capitals or extra spaces, and
+    // counted: a division with one Kira Wong takes a second one from a list that has two. opts.addAgain adds
+    // every row, as 1.12 did.
+    var nameKey = function (n) { return String(n).replace(/\s+/g, ' ').trim().toLowerCase(); }, where = {};
+    t.sections.forEach(function (s) { s.players.forEach(function (pl) { var k = nameKey(pl.name); if (!where[k]) where[k] = []; if (where[k].indexOf(s.name) < 0) where[k].push(s.name); }); });
     read.rows.forEach(function (row) {
       var cell = function (k) { return col[k] === undefined ? '' : (row.cells[col[k]] || ''); };
       var raw = PM.plainText(cell('name')).replace(/\s+/g, ' ').trim().replace(/^[\s*]+/, '');
@@ -3291,9 +3302,11 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
         t.sections.forEach(function (s, i) { if (index < 0 && divKey(s.name) === key) index = i; });
         var sec = index >= 0 ? t.sections[index] : null;
         d = byName[key] = { name: sec ? sec.name : dn, index: index, isNew: !sec, players: [], listed: false,
-          drawn: !!sec && PM.roundsDrawn(sec) > 0, room: sec ? PM.playerRoom(sec) : PM.MAX_PLAYERS, seen: {}, fulls: {}, fullList: [] };
-        if (sec) sec.players.forEach(function (pl) { d.seen[String(pl.name).replace(/\s+/g, ' ').trim().toLowerCase()] = true; });
+          drawn: !!sec && PM.roundsDrawn(sec) > 0, room: sec ? PM.playerRoom(sec) : PM.MAX_PLAYERS, seen: {}, have: {}, fulls: {}, fullList: [] };
+        if (sec) sec.players.forEach(function (pl) { var k = nameKey(pl.name); if (opts.addAgain) d.seen[k] = true; else d.have[k] = (d.have[k] || 0) + 1; });
       }
+      var low = nameKey(name);
+      if (d.have[low] > 0) { d.have[low]--; d.seen[low] = true; plan.here.push({ line: row.line, name: name, division: d.name }); return; }
       if (d.drawn) { plan.left.push({ line: row.line, text: name, why: 'drawn', division: d.name }); return; }
       if (d.players.length >= d.room) { plan.left.push({ line: row.line, text: name, why: 'full', division: d.name }); return; }
       if (!d.listed) { d.listed = true; plan.divisions.push(d); }
@@ -3302,9 +3315,10 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
         d.fulls[full] = true; d.fullList.push(full);
         if (full.length > 20) plan.cutDivisions.push({ from: full, to: d.name });
       }
-      var low = name.toLowerCase();
       if (d.seen[low]) plan.twice.push({ line: row.line, name: name, division: d.name });
       d.seen[low] = true;
+      var others = (where[low] || []).filter(function (n) { return n !== d.name; });
+      if (others.length) plan.elsewhere.push({ line: row.line, name: name, division: d.name, other: others[0] });
       if (raw.length > 20) plan.cut.push({ line: row.line, from: raw, to: name, division: d.name });
       // letters a .TOU cannot hold were made ? (PM.plainText): say so when a name has more ? than was typed
       var typed = String(cell('name'));
@@ -3319,7 +3333,7 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
     plan.divisions.forEach(function (d) {
       var cutOnes = d.fullList.filter(function (f) { return f.length > 20; });
       if (d.fullList.length > 1 && cutOnes.length) plan.merged.push({ to: d.name, from: d.fullList.slice() });
-      delete d.seen; delete d.listed; delete d.room; delete d.drawn; delete d.fulls; delete d.fullList;
+      delete d.seen; delete d.have; delete d.listed; delete d.room; delete d.drawn; delete d.fulls; delete d.fullList;
     });
     // A division with no players that gets none from the list (usually the starter division A) would be written
     // into the .TOU as an empty division: it is named here so the director can have it removed.
@@ -3387,6 +3401,9 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
 
   PM.importNotes = function (plan) {
     var notes = [], n;
+    if ((n = (plan.here || []).length)) notes.push({
+      text: n === 1 ? '1 player is in the division already and is left as is.' : PM.importCount(n) + ' players are in their division already and are left as they are.',
+      items: plan.here.map(function (x) { return 'Row ' + x.line + ': ' + x.name + ', division ' + x.division; }) });
     if ((n = plan.cut.length)) notes.push({
       text: n === 1 ? '1 name is longer than 20 characters and will be cut.' : PM.importCount(n) + ' names are longer than 20 characters and will be cut.',
       items: plan.cut.map(function (x) { return 'Row ' + x.line + ': ' + x.from + ' becomes ' + x.to; }) });
@@ -3396,6 +3413,9 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
     if ((n = plan.twice.length)) notes.push({
       text: n === 1 ? '1 name appears twice in the same division. It is still added.' : PM.importCount(n) + ' names appear twice in the same division. They are still added.',
       items: plan.twice.map(function (x) { return 'Row ' + x.line + ': ' + x.name + ', division ' + x.division; }) });
+    if ((n = (plan.elsewhere || []).length)) notes.push({
+      text: n === 1 ? '1 name is also in another division. It is still added.' : PM.importCount(n) + ' names are also in another division. They are still added.',
+      items: plan.elsewhere.map(function (x) { return 'Row ' + x.line + ': ' + x.name + ', division ' + x.division + ' (also in ' + x.other + ')'; }) });
     if ((n = plan.badRating.length)) notes.push({
       text: n === 1 ? '1 rating could not be read; that player is added as unrated.' : PM.importCount(n) + ' ratings could not be read; those players are added as unrated.',
       items: plan.badRating.map(function (x) { return 'Row ' + x.line + ': ' + x.name + ', rating ' + x.text; }) });
@@ -3414,6 +3434,161 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
           : x.text + ', division ' + x.division + ' is full (' + PM.MAX_PLAYERS + ' players)');
       }) });
     return notes;
+  };
+})(PM);
+
+// PairMaster — reading a workbook or a text file for the player list import (1.13.0).
+// An .xlsx file is a zip of XML files. Nothing here is fetched or sent: the bytes of a file the director chose are
+// read in the page and turned into the same text that copying the cells and pasting them gives, which then goes
+// through PM.importRead like any paste. The unzipping of a compressed entry is the browser's own
+// (DecompressionStream, in ui.js); everything else is here so it can be tested.
+//   PM.fileKind(bytes)        'zip' (an .xlsx), 'old' (an .xls or a workbook with a password), 'text' or 'other'
+//   PM.zipList(bytes)         the files inside a zip, or null when it is not a zip that can be read
+//   PM.zipData(bytes, entry)  the stored bytes of one of them (still compressed when entry.method is 8)
+//   PM.xlsxSheets(files)      { path: XML text } -> [{ name, text, rows }], text being rows of tab-separated cells
+//   PM.xlsxPick(sheets)       the sheet to show first: the first with a Name heading
+var PM = (typeof PM !== 'undefined') ? PM : {};
+
+(function (PM) {
+  'use strict';
+  PM.FILE_MAX = 20 * 1024 * 1024;        // a player list is a few hundred KB at most
+  PM.SHEET_ROWS = 20000; PM.SHEET_COLS = 60;   // what is read of one sheet; the rest is not a player list
+
+  PM.fileKind = function (b) {
+    if (!b || !b.length) return 'text';
+    if (b[0] === 0x50 && b[1] === 0x4B && (b[2] === 3 || b[2] === 5) && (b[3] === 4 || b[3] === 6)) return 'zip';
+    if (b[0] === 0xD0 && b[1] === 0xCF && b[2] === 0x11 && b[3] === 0xE0) return 'old';
+    if (b[0] === 0x25 && b[1] === 0x50 && b[2] === 0x44 && b[3] === 0x46) return 'other';   // %PDF
+    if ((b[0] === 0xFF && b[1] === 0xFE) || (b[0] === 0xFE && b[1] === 0xFF)) return 'text';   // UTF-16 text
+    var n = Math.min(b.length, 4000), zero = 0;
+    for (var i = 0; i < n; i++) if (b[i] === 0) zero++;
+    return zero ? 'other' : 'text';
+  };
+
+  function u16(b, at) { return b[at] | (b[at + 1] << 8); }
+  function u32(b, at) { return (b[at] | (b[at + 1] << 8) | (b[at + 2] << 16)) + b[at + 3] * 16777216; }
+  PM.zipList = function (b) {
+    if (!b || b.length < 22) return null;
+    // the end record is the last thing in the file, before a comment of at most 65535 bytes
+    var end = -1;
+    for (var i = b.length - 22, low = Math.max(0, b.length - 22 - 65535); i >= low; i--) {
+      if (b[i] === 0x50 && b[i + 1] === 0x4B && b[i + 2] === 5 && b[i + 3] === 6) { end = i; break; }
+    }
+    if (end < 0) return null;
+    var count = u16(b, end + 10), size = u32(b, end + 12), at = u32(b, end + 16), list = [];
+    if (at + size > end || count > 20000) return null;
+    for (var k = 0; k < count; k++) {
+      if (at + 46 > end || b[at] !== 0x50 || b[at + 1] !== 0x4B || b[at + 2] !== 1 || b[at + 3] !== 2) return null;
+      var nameLen = u16(b, at + 28), extraLen = u16(b, at + 30), noteLen = u16(b, at + 32), name = '';
+      if (at + 46 + nameLen > end) return null;
+      for (var c = 0; c < nameLen; c++) name += String.fromCharCode(b[at + 46 + c]);
+      list.push({ name: name, method: u16(b, at + 10), csize: u32(b, at + 20), size: u32(b, at + 24), offset: u32(b, at + 42), coded: !!(u16(b, at + 8) & 1) });
+      at += 46 + nameLen + extraLen + noteLen;
+    }
+    return list;
+  };
+  PM.zipData = function (b, e) {
+    var at = e.offset;
+    if (!(at >= 0) || at + 30 > b.length || b[at] !== 0x50 || b[at + 1] !== 0x4B || b[at + 2] !== 3 || b[at + 3] !== 4) return null;
+    var start = at + 30 + u16(b, at + 26) + u16(b, at + 28);
+    if (start + e.csize > b.length) return null;
+    return b.subarray(start, start + e.csize);
+  };
+
+  function xmlText(s) {
+    return String(s).replace(/&(#x[0-9a-fA-F]{1,6}|#\d{1,7}|amp|lt|gt|quot|apos);/g, function (all, k) {
+      if (k === 'amp') return '&'; if (k === 'lt') return '<'; if (k === 'gt') return '>'; if (k === 'quot') return '"'; if (k === 'apos') return "'";
+      var n = k.charAt(1) === 'x' ? parseInt(k.slice(2), 16) : parseInt(k.slice(1), 10);
+      if (!(n > 0) || n > 0x10FFFF || (n >= 0xD800 && n <= 0xDFFF)) return '';
+      return n < 0x10000 ? String.fromCharCode(n) : String.fromCharCode(0xD800 + ((n - 0x10000) >> 10), 0xDC00 + ((n - 0x10000) & 1023));
+    });
+  }
+  function attr(tag, name) {
+    var m = new RegExp('(?:^|\\s)' + name + '\\s*=\\s*(?:"([^"]*)"|\'([^\']*)\')').exec(tag);
+    return m ? xmlText(m[1] !== undefined ? m[1] : m[2]) : '';
+  }
+  // every <t> inside a piece of XML, joined: the text of a cell or of a shared string (phonetic guides left out)
+  function texts(xml) {
+    var out = '', re = /<(?:\w+:)?t(?:\s[^>]*?)?(?:\/>|>([\s\S]*?)<\/(?:\w+:)?t>)/g, m;
+    xml = xml.replace(/<(?:\w+:)?rPh[\s>][\s\S]*?<\/(?:\w+:)?rPh>/g, '');
+    while ((m = re.exec(xml))) out += xmlText(m[1] || '');
+    return out;
+  }
+  function colNumber(ref) {
+    var m = /^([A-Za-z]{1,3})\d*$/.exec(ref || ''), n = 0;
+    if (!m) return -1;
+    for (var i = 0; i < m[1].length; i++) n = n * 26 + (m[1].toUpperCase().charCodeAt(i) - 64);
+    return n - 1;
+  }
+  function cellText(v) {
+    v = String(v);
+    return /["\t\n\r]/.test(v) ? '"' + v.replace(/\r\n?/g, '\n').replace(/"/g, '""') + '"' : v;
+  }
+  function sheetText(xml, shared) {
+    var lines = [], rowRe = /<(?:\w+:)?row(?:\s([^>]*?))?(?:\/>|>([\s\S]*?)<\/(?:\w+:)?row>)/g, rm, next = 1;
+    while ((rm = rowRe.exec(xml))) {
+      var rn = parseInt(attr(rm[1] || '', 'r'), 10);
+      if (!(rn >= next)) rn = next;
+      next = rn + 1;
+      if (rn > PM.SHEET_ROWS) break;
+      var cells = [], cellRe = /<(?:\w+:)?c(?:\s([^>]*?))?(?:\/>|>([\s\S]*?)<\/(?:\w+:)?c>)/g, cm, col = 0;
+      while ((cm = cellRe.exec(rm[2] || ''))) {
+        var tag = cm[1] || '', body = cm[2] || '', at = colNumber(attr(tag, 'r'));
+        if (at < 0) at = col;
+        col = at + 1;
+        if (at >= PM.SHEET_COLS) continue;
+        var type = attr(tag, 't'), vm = /<(?:\w+:)?v(?:\s[^>]*)?>([\s\S]*?)<\/(?:\w+:)?v>/.exec(body), v = vm ? xmlText(vm[1]) : '', val;
+        if (type === 's') val = shared[parseInt(v, 10)] || '';
+        else if (type === 'inlineStr') val = texts(body);
+        else if (type === 'b') val = v === '1' ? 'TRUE' : v === '0' ? 'FALSE' : '';
+        else if (type === 'e') val = '';
+        else if (type === 'str') val = v;
+        else val = /^-?\d+(\.\d+)?[eE][+-]?\d+$/.test(v) && isFinite(+v) ? String(+v) : v;   // a number: 1.2E3 is 1200
+        cells[at] = val;
+      }
+      var line = [];
+      for (var i = 0; i < cells.length; i++) line.push(cellText(cells[i] === undefined ? '' : cells[i]));
+      while (line.length && !line[line.length - 1]) line.pop();
+      lines[rn - 1] = line.join('\t');
+    }
+    for (var k = 0; k < lines.length; k++) if (lines[k] === undefined) lines[k] = '';
+    while (lines.length && !lines[lines.length - 1]) lines.pop();
+    return { text: lines.join('\n'), rows: lines.length };
+  }
+
+  PM.xlsxSheets = function (files) {
+    files = files || {};
+    var book = String(files['xl/workbook.xml'] || ''), rels = String(files['xl/_rels/workbook.xml.rels'] || ''), out = [];
+    var shared = [], sst = String(files['xl/sharedStrings.xml'] || ''), siRe = /<(?:\w+:)?si(?:\s[^>]*?)?(?:\/>|>([\s\S]*?)<\/(?:\w+:)?si>)/g, m;
+    while ((m = siRe.exec(sst))) shared.push(texts(m[1] || ''));
+    var target = {}, relRe = /<(?:\w+:)?Relationship(?:\s([^>]*?))?\/?>/g;
+    while ((m = relRe.exec(rels))) {
+      var path = attr(m[1] || '', 'Target');
+      if (path) target[attr(m[1] || '', 'Id')] = path.charAt(0) === '/' ? path.slice(1) : 'xl/' + path.replace(/^\.\//, '');
+    }
+    var sheetRe = /<(?:\w+:)?sheet(?:\s([^>]*?))?\/?>/g, n = 0;
+    while ((m = sheetRe.exec(book)) && out.length < 100) {
+      n++;
+      var tag = m[1] || '', id = attr(tag, '\\w+:id') || attr(tag, 'id'), file = target[id] || 'xl/worksheets/sheet' + n + '.xml';
+      var got = sheetText(String(files[file] || ''), shared);
+      out.push({ name: attr(tag, 'name') || 'Sheet ' + n, text: got.text, rows: got.rows, file: file });
+    }
+    return out;
+  };
+  // The worksheet files a workbook names, so only those are unzipped.
+  PM.xlsxWanted = function (bookXml, relsXml) {
+    var list = PM.xlsxSheets({ 'xl/workbook.xml': bookXml, 'xl/_rels/workbook.xml.rels': relsXml }).map(function (s) { return s.file; });
+    return list.concat(['xl/sharedStrings.xml']);
+  };
+  PM.xlsxPick = function (sheets) {
+    var first = -1;
+    for (var i = 0; i < sheets.length; i++) {
+      if (!/\S/.test(sheets[i].text || '')) continue;
+      if (first < 0) first = i;
+      var r = PM.importRead(sheets[i].text);
+      if (r.headings && r.columns.some(function (c) { return c.key === 'name'; })) return i;
+    }
+    return first >= 0 ? first : (sheets.length ? 0 : -1);
   };
 })(PM);
 
@@ -3637,18 +3812,21 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
   // added. Part of the page like the report box; one Undo takes the whole import back.
   function importBox() {
     if (boxOpen) return;
-    var before = document.activeElement, wrap = document.createElement('div'), use = {}, sortIt = false, apart = false, dropEmpty = true;
+    var before = document.activeElement, wrap = document.createElement('div'), use = {}, sortIt = false, apart = false, dropEmpty = true, again = false, sheets = null;
     wrap.className = 'modal-back no-print'; wrap.id = 'imp-box';
     wrap.innerHTML = '<div class="modal wide" role="dialog" aria-modal="true" aria-labelledby="imp-h">' +
       '<h2 id="imp-h">Import a player list</h2>' +
-      '<p id="imp-intro">Copy the cells from Excel or Google Sheets, with their headings, and paste them here. Nothing is added until you click Add.</p>' +
+      '<p id="imp-intro">Copy the cells from Excel or Google Sheets, with their headings, and paste them here, or open the file itself. Nothing is added until you click Add. For late entries, use your updated list: players who are here already are left as they are.</p>' +
+      '<div class="row imp-file"><button id="imp-file" class="small" title="The file is read on this computer only. Nothing is sent anywhere.">Open a file (.xlsx or .csv)…</button>' +
+      '<input type="file" id="imp-file-input" accept=".xlsx,.csv,.tsv,.txt" hidden>' +
+      '<label id="imp-sheet-row" hidden>Sheet <select id="imp-sheet"></select></label><span id="imp-file-note" class="hint" role="status"></span></div>' +
       '<textarea id="imp-text" class="imp-paste" spellcheck="false" aria-labelledby="imp-h" aria-describedby="imp-intro" ' +
       'placeholder="Name&#9;Division&#9;School&#9;Rating&#10;First player&#9;Under 12&#9;School A&#9;&#10;Second player&#9;Open&#9;School B&#9;1200"></textarea>' +
       '<div id="imp-out" aria-live="polite"></div>' +
       '<div class="row"><button id="imp-add" class="primary" disabled>Nothing to add yet</button> <button id="imp-back">Go back</button></div></div>';
     document.body.appendChild(wrap); boxOpen = true;
     var text = $('imp-text'), outEl = $('imp-out'), add = $('imp-add'), modal = wrap.firstChild;
-    function current() { return PM.importPlan(st.t, PM.importRead(text.value), { current: st.sec, use: use }); }
+    function current() { return PM.importPlan(st.t, PM.importRead(text.value), { current: st.sec, use: use, addAgain: again }); }
     function close() {
       if (!boxOpen) return;
       boxOpen = false; document.removeEventListener('keydown', keys, true);
@@ -3658,12 +3836,13 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
     function keys(e) {   // Escape goes back; Tab stays inside the box
       if (e.key === 'Escape') { e.preventDefault(); close(); return; }
       if (e.key !== 'Tab') return;
-      var f = Array.prototype.filter.call(modal.querySelectorAll('textarea, input, button, summary'), function (x) { return !x.disabled; });
+      var f = Array.prototype.filter.call(modal.querySelectorAll('textarea, input, button, summary, select'), function (x) { return !x.disabled && x.offsetParent !== null; });
       var at = f.indexOf(document.activeElement), next = f[(at + (e.shiftKey ? f.length - 1 : 1) + f.length) % f.length] || text;
       e.preventDefault(); next.focus();
     }
     function show() {
-      var read = PM.importRead(text.value), plan = PM.importPlan(st.t, read, { current: st.sec, use: use }), h = '';
+      var read = PM.importRead(text.value), known = PM.importPlan(st.t, read, { current: st.sec, use: use }), h = '';
+      var plan = again ? PM.importPlan(st.t, read, { current: st.sec, use: use, addAgain: true }) : known, here = known.here.length;
       if (!read.rows.length && !/\S/.test(text.value)) { outEl.innerHTML = ''; add.disabled = true; add.textContent = 'Nothing to add yet'; return; }
       h += '<p class="hint">' + PM.importCount(read.rows.length) + ' row' + (read.rows.length === 1 ? '' : 's') + ' read.</p>';
       if (plan.problem) h += '<div class="imp-notes"><div>' + esc(plan.problem) + '</div></div>';
@@ -3705,9 +3884,14 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
       if (plan.empty.length) h += '<label class="imp-tick"><input type="checkbox" id="imp-empty"' + (dropEmpty ? ' checked' : '') + '> Remove division' + (plan.empty.length === 1 ? ' ' : 's ') +
         esc(plan.empty.join(', ')) + ', which ' + (plan.empty.length === 1 ? 'has' : 'have') + ' no players</label>' +
         '<p class="hint">An empty division would be written into the .TOU file. Untick to keep it.</p>';
+      // 1.13.0: late entries. Names already in their division are left out unless the director says otherwise.
+      if (here) h += '<label class="imp-tick"><input type="checkbox" id="imp-late"' + (again ? '' : ' checked') + '> Leave out the ' + (here === 1 ? 'player who is' : PM.importCount(here) + ' players who are') +
+        ' in ' + (here === 1 ? 'the' : 'their') + ' division already</label>' +
+        '<p class="hint">This is how late entries are added: paste or open your updated list and only the new names go in. Untick to add every row, as a second player of the same name.</p>';
       outEl.innerHTML = h;
       add.disabled = !plan.total;
-      add.textContent = plan.total ? 'Add ' + PM.importCount(plan.total) + ' player' + (plan.total === 1 ? '' : 's') : 'Nothing to add yet';
+      add.textContent = plan.total ? 'Add ' + PM.importCount(plan.total) + ' player' + (plan.total === 1 ? '' : 's') : here && !again ? 'Nothing new to add' : 'Nothing to add yet';
+      if ($('imp-late')) $('imp-late').onchange = function () { again = !this.checked; show(); };
       outEl.querySelectorAll('[data-imp-col]').forEach(function (b) { b.onchange = function () { use[b.dataset.impCol] = b.checked; show(); }; });
       if ($('imp-sort')) $('imp-sort').onchange = function () { sortIt = this.checked; };
       if ($('imp-apart')) $('imp-apart').onchange = function () { apart = this.checked; };
@@ -3719,13 +3903,104 @@ var PM = (typeof PM !== 'undefined') ? PM : {};
       var plan = current();
       if (!plan.total) return;
       var rated = plan.divisions.some(function (d) { return d.players.some(function (x) { return x.rating; }); });
-      var out = PM.importApply(st.t, plan, { sortByRating: sortIt && rated, keepSchoolsApart: apart, removeEmpty: dropEmpty });
+      var out = PM.importApply(st.t, plan, { sortByRating: sortIt && rated, keepSchoolsApart: apart, removeEmpty: dropEmpty }), hereAlready = plan.here.length;
       close();
       st.sec = out.first >= 0 ? out.first : Math.min(st.sec, st.t.sections.length - 1);
       if (out.removed) { draft.finalSeenFor = null; forgetDrawChoices(); }   // division numbers shift, as when one is deleted
       st.tab = 'players'; st.round = defaultRound(sec()); st.standRound = null; closeHistory(); changed();
-      flash(PM.importCount(out.added) + ' player' + (out.added === 1 ? '' : 's') + ' added to ' + plan.divisions.length + ' division' + (plan.divisions.length === 1 ? '' : 's') + ' ✓ Undo takes them all back.');
+      flash(PM.importCount(out.added) + ' player' + (out.added === 1 ? '' : 's') + ' added to ' + plan.divisions.length + ' division' + (plan.divisions.length === 1 ? '' : 's') + ' ✓' +
+        (hereAlready ? ' ' + PM.importCount(hereAlready) + ' already here ' + (hereAlready === 1 ? 'was' : 'were') + ' left as ' + (hereAlready === 1 ? 'is' : 'they are') + '.' : '') + ' Undo takes them all back.');
     };
+    // ---------- 1.13.0: open the list's file instead of pasting ----------
+    // The file is read here, in the page: an .xlsx is unzipped with the browser's own DecompressionStream and its
+    // sheet becomes the text a paste would give; a .csv or .txt is read as text. Nothing is sent anywhere.
+    var fileIn = $('imp-file-input'), fileNote = $('imp-file-note'), sheetRow = $('imp-sheet-row'), sheetSel = $('imp-sheet'), reading = 0;
+    function say(msg) { fileNote.textContent = msg; }
+    function setText(v) { text.value = v; show(); }
+    function decodeText(b) {
+      var out;
+      if (b[0] === 0xFF && b[1] === 0xFE) out = new TextDecoder('utf-16le').decode(b);
+      else if (b[0] === 0xFE && b[1] === 0xFF) out = new TextDecoder('utf-16be').decode(b);
+      else { try { out = new TextDecoder('utf-8', { fatal: true }).decode(b); } catch (e) { out = new TextDecoder('windows-1252').decode(b); } }
+      return out.replace(/^\uFEFF/, '');
+    }
+    function inflate(data) {   // one compressed zip entry -> its bytes, never more than PM.FILE_MAX * 3
+      var reader = new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader(), parts = [], total = 0;
+      function pump() {
+        return reader.read().then(function (r) {
+          if (r.done) { var all = new Uint8Array(total), at = 0; parts.forEach(function (p) { all.set(p, at); at += p.length; }); return all; }
+          total += r.value.length;
+          if (total > PM.FILE_MAX * 3) { try { reader.cancel(); } catch (e) { /* stopped anyway */ } throw new Error('big'); }
+          parts.push(r.value); return pump();
+        });
+      }
+      return pump();
+    }
+    function unzipBook(b) {
+      var list = PM.zipList(b), by = {};
+      if (!list) return Promise.reject(new Error('damaged'));
+      list.forEach(function (e) { if (!by[e.name]) by[e.name] = e; });
+      if (!by['xl/workbook.xml']) return Promise.reject(new Error('notbook'));
+      function get(name) {
+        var e = by[name], d;
+        if (!e) return Promise.resolve('');
+        if (e.coded) return Promise.reject(new Error('old'));
+        if (e.size > PM.FILE_MAX * 3 || !(d = PM.zipData(b, e))) return Promise.reject(new Error('damaged'));
+        if (e.method === 0) return Promise.resolve(new TextDecoder('utf-8').decode(d));
+        if (e.method !== 8 || typeof DecompressionStream !== 'function') return Promise.reject(new Error('browser'));
+        return inflate(d).then(function (u) { return new TextDecoder('utf-8').decode(u); });
+      }
+      var files = {};
+      return Promise.all([get('xl/workbook.xml'), get('xl/_rels/workbook.xml.rels')]).then(function (two) {
+        files['xl/workbook.xml'] = two[0]; files['xl/_rels/workbook.xml.rels'] = two[1];
+        var wanted = PM.xlsxWanted(two[0], two[1]);
+        return Promise.all(wanted.map(get)).then(function (texts) {
+          wanted.forEach(function (name, i) { files[name] = texts[i]; });
+          return PM.xlsxSheets(files);
+        });
+      });
+    }
+    var WHY = {
+      old: 'This is an old .xls file or a workbook with a password. In Excel choose Save As and pick Excel Workbook (.xlsx) or CSV, or copy the cells and paste them here.',
+      notbook: 'This file is not an Excel workbook. Open an .xlsx or .csv file, or copy the cells and paste them here.',
+      browser: 'This browser cannot open .xlsx files. Copy the cells in Excel and paste them here, or save the sheet as CSV and open that.',
+      big: 'This file is too big to be a player list. Copy the cells and paste them here.',
+      other: 'This file is not a list PairMaster can read. Open an .xlsx or .csv file, or copy the cells and paste them here.',
+      damaged: 'This file could not be read; it may be damaged. Copy the cells and paste them here.'
+    };
+    function openListFile(f) {
+      var mine = ++reading;
+      sheets = null; sheetRow.hidden = true;
+      if (f.size > PM.FILE_MAX) { say(WHY.big); return; }
+      say('Reading ' + f.name + '…');
+      new Promise(function (done, fail) {
+        var r = new FileReader();
+        r.onload = function () { done(new Uint8Array(r.result)); }; r.onerror = function () { fail(new Error('damaged')); };
+        r.readAsArrayBuffer(f);
+      }).then(function (b) {
+        var kind = PM.fileKind(b);
+        if (kind === 'old' || kind === 'other') throw new Error(kind);
+        if (kind === 'text') return [{ name: '', text: decodeText(b).replace(/\r\n?/g, '\n') }];
+        return unzipBook(b);
+      }).then(function (list) {
+        if (mine !== reading || !boxOpen || !wrap.parentNode) return;
+        var pick = PM.xlsxPick(list), full = list.filter(function (x) { return /\S/.test(x.text || ''); });
+        if (pick < 0 || !full.length) { say('No cells with text were found in ' + f.name + '.'); return; }
+        sheets = list;
+        if (full.length > 1) {
+          sheetSel.innerHTML = list.map(function (x, i) { return /\S/.test(x.text || '') ? '<option value="' + i + '"' + (i === pick ? ' selected' : '') + '>' + esc(x.name) + '</option>' : ''; }).join('');
+          sheetRow.hidden = false;
+        }
+        say(f.name + (full.length > 1 ? ': ' + full.length + ' sheets with text; showing ' + list[pick].name + '.' : ' opened.'));
+        setText(list[pick].text);
+      }).catch(function (e) {
+        if (mine !== reading || !boxOpen) return;
+        say(WHY[e && e.message] || WHY.damaged);
+      });
+    }
+    $('imp-file').onclick = function () { fileIn.value = ''; fileIn.click(); };
+    fileIn.onchange = function () { var f = fileIn.files && fileIn.files[0]; if (f) openListFile(f); };
+    sheetSel.onchange = function () { var x = sheets && sheets[+sheetSel.value]; if (x) { setText(x.text); say('Showing ' + x.name + '.'); } };
     document.addEventListener('keydown', keys, true);
     text.focus();
   }

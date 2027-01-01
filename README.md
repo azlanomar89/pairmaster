@@ -55,6 +55,11 @@ up to 500 players and 60-player, 59-round events.
 
 ## Versions
 
+- **1.13.0**: two additions to **Import a player list**. **Late entries**: paste or open your updated list again
+  and only the new names are added; players already in their division are left as they are, and the box says how
+  many before you click Add. **Open a file**: the box opens an Excel workbook (`.xlsx`) or a `.csv` file directly,
+  with a Sheet menu when the workbook has several sheets. The file is read on your computer only; nothing is sent.
+  An old `.xls` file or a workbook with a password has to be saved as `.xlsx` or `.csv` first.
 - **1.12.1**: in **Import a player list**, the row numbers in the notes are the rows of your sheet. A cell with a line
   break inside it (Alt+Enter) was counted as an extra row, so every note below it pointed one row too far down.
   The players and divisions were always read correctly; only the row numbers shown were off.
